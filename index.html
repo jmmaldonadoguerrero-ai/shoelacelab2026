@@ -1,0 +1,1552 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Shoelace Ultimate Suite | Cloud Sync</title>
+    
+    <!-- LIBRERÍAS EXTERNAS -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@3.7.1/dist/chart.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@200;300;400;600;800&display=swap" rel="stylesheet">
+    
+    <!-- Firebase SDKs (Carga directa) -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getFirestore, doc, setDoc, onSnapshot, enableNetwork, disableNetwork, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        
+        window.fbModules = { initializeApp, getFirestore, doc, setDoc, onSnapshot, getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged, enableNetwork, disableNetwork, collection };
+        window.dispatchEvent(new Event('firebase-ready'));
+    </script>
+
+    <!-- CONFIGURACIÓN DE DISEÑO -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'neon-teal': '#1de9b6',      
+                        'neon-blue': '#3b82f6',      
+                        'neon-red': '#ef4444',       
+                        'neon-gold': '#fbbf24',
+                        'dark-bg': '#0a0f1a',        
+                        'dark-card': '#111827',      
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif'],
+                    },
+                    animation: {
+                        'fade-in': 'fadeIn 0.5s ease-out forwards',
+                        'pulse-slow': 'pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                    },
+                    keyframes: {
+                        fadeIn: { '0%': { opacity: '0' }, '100%': { opacity: '1' } },
+                    }
+                }
+            }
+        };
+    </script>
+
+    <style>
+        /* --- ESTILOS CORE --- */
+        body {
+            background-color: #0a0f1a;
+            color: #e2e8f0;
+            font-family: 'Inter', sans-serif;
+            background-image: radial-gradient(at 0% 0%, rgba(29, 233, 182, 0.05) 0px, transparent 50%), radial-gradient(at 100% 100%, rgba(59, 130, 246, 0.05) 0px, transparent 50%);
+            min-height: 100vh;
+            overflow-x: hidden;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        .shoelace-card {
+            border: 1px solid rgba(255, 255, 255, 0.03);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            background-color: rgba(17, 24, 39, 0.7);
+            transition: all 0.3s ease;
+        }
+        .shoelace-card:hover {
+            border-color: rgba(29, 233, 182, 0.2);
+            box-shadow: 0 10px 40px -10px rgba(0, 0, 0, 0.3);
+        }
+        
+        .nav-pill {
+            transition: all 0.3s;
+            border: 1px solid transparent;
+            text-transform: uppercase;
+            font-weight: 600;
+            letter-spacing: 0.05em;
+            font-size: 0.7rem;
+            white-space: nowrap;
+            cursor: pointer;
+        }
+        .nav-pill:hover { background: rgba(255,255,255,0.05); color: white; }
+        .nav-pill.active {
+            color: #1de9b6;
+            background: rgba(29, 233, 182, 0.05);
+            border-color: rgba(29, 233, 182, 0.3);
+            box-shadow: 0 0 15px rgba(29, 233, 182, 0.05);
+        }
+
+        .data-input {
+            background: rgba(0,0,0,0.2);
+            border: 1px solid rgba(255,255,255,0.1);
+            color: white;
+            padding: 0.6rem;
+            border-radius: 0.5rem;
+            width: 100%;
+            font-size: 0.85rem;
+            transition: all 0.3s;
+        }
+        .data-input:focus { border-color: #1de9b6; outline: none; background: rgba(29, 233, 182, 0.05); }
+        .data-label { font-size: 0.65rem; font-weight: 600; text-transform: uppercase; color: #64748b; margin-bottom: 0.25rem; display: block; letter-spacing: 0.05em; }
+
+        .glass-table { width: 100%; border-collapse: collapse; }
+        .glass-table th { color: #64748b; font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.1em; border-bottom: 1px solid rgba(255,255,255,0.05); padding: 1rem; text-align: left; font-weight: 600; }
+        .glass-table td { padding: 0.75rem 1rem; border-bottom: 1px solid rgba(255,255,255,0.02); font-size: 0.85rem; font-weight: 300; }
+        .glass-table tr:hover { background: rgba(255,255,255,0.01); }
+
+        .att-btn {
+            width: 32px; height: 32px;
+            border-radius: 8px;
+            display: inline-flex; align-items: center; justify-content: center;
+            font-size: 0.75rem; font-weight: 800;
+            border: 1px solid rgba(255,255,255,0.1);
+            color: #64748b;
+            background: rgba(255,255,255,0.02);
+            transition: all 0.2s;
+            cursor: pointer;
+        }
+        .att-btn:hover { border-color: rgba(255,255,255,0.3); color: white; }
+        .att-btn.active-p { background: rgba(29, 233, 182, 0.2); color: #1de9b6; border-color: #1de9b6; box-shadow: 0 0 10px rgba(29,233,182,0.1); }
+        .att-btn.active-a { background: rgba(239, 68, 68, 0.2); color: #ef4444; border-color: #ef4444; box-shadow: 0 0 10px rgba(239,68,68,0.1); }
+
+        .module-switcher {
+            position: fixed; 
+            top: 3.5rem; 
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 900; 
+            background: rgba(10, 15, 26, 0.95); 
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255,255,255,0.1); 
+            padding: 0.3rem; 
+            border-radius: 99px;
+            display: none; 
+            justify-content: flex-start; 
+            align-items: center;
+            gap: 0.5rem; 
+            box-shadow: 0 20px 40px rgba(0,0,0,0.5);
+            animation: fadeIn 1s ease-out forwards; 
+            width: fit-content; 
+            max-width: 95%; 
+            overflow-x: auto;
+        }
+        
+        .switcher-btn {
+            padding: 0.6rem 1.5rem; border-radius: 99px; font-size: 0.7rem; font-weight: 800;
+            text-transform: uppercase; letter-spacing: 0.05em; transition: all 0.3s; color: #64748b;
+            white-space: nowrap; flex-shrink: 0; cursor: pointer;
+        }
+        .switcher-btn:hover { color: white; }
+        .switcher-btn.active { background: #1de9b6; color: #0a0f1a; box-shadow: 0 0 20px rgba(29, 233, 182, 0.4); }
+        .switcher-btn-home { color: #fbbf24; border: 1px solid rgba(251, 191, 36, 0.2); }
+        .switcher-btn-home:hover { background: rgba(251, 191, 36, 0.1); }
+
+        .app-section { display: none; padding-top: 140px; animation: fadeIn 0.5s ease; }
+        .app-section.active { display: block; }
+        
+        /* LANDING PAGE STYLES */
+        #landing-page { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #0a0f1a; z-index: 9999; display: flex; flex-direction: column; align-items: center; justify-content: center; transition: opacity 0.8s ease-in-out, visibility 0.8s; }
+        #landing-page.hidden-landing { opacity: 0; visibility: hidden; pointer-events: none; }
+
+        #module-hub { display: none; min-height: 100vh; padding: 2rem 1rem; align-items: center; justify-content: center; flex-direction: column; }
+        #module-hub.active { display: flex; }
+        .hub-card { position: relative; height: 220px; border-radius: 1.5rem; overflow: hidden; cursor: pointer; border: 1px solid rgba(255,255,255,0.1); transition: all 0.4s; }
+        .hub-card:hover { transform: scale(1.02); border-color: #1de9b6; box-shadow: 0 20px 50px rgba(29, 233, 182, 0.2); }
+        .hub-img { width: 100%; height: 100%; object-fit: cover; transition: transform 0.6s ease; opacity: 0.6; }
+        .hub-card:hover .hub-img { transform: scale(1.1); opacity: 0.4; }
+        .hub-content { position: absolute; bottom: 0; left: 0; width: 100%; padding: 1.5rem; background: linear-gradient(to top, rgba(0,0,0,0.9), transparent); }
+        
+        .public-hub-card { 
+            height: 400px; 
+            margin-bottom: 2rem; 
+            border-color: rgba(29, 233, 182, 0.3); 
+        }
+        .public-hub-card:hover { border-color: #fbbf24; box-shadow: 0 0 40px rgba(251, 191, 36, 0.2); }
+        
+        @media (max-width: 640px) {
+            .public-hub-card { height: 450px; } 
+        }
+        
+        .lock-input { background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.1); color: white; text-align: center; letter-spacing: 0.3em; font-size: 1.2rem; transition: all 0.3s; }
+        .lock-input:focus { border-color: #1de9b6; box-shadow: 0 0 20px rgba(29, 233, 182, 0.2); outline: none; }
+        select option { background-color: #111827; color: white; }
+        
+        /* CONNECTION STATUS BAR */
+        #connection-bar {
+            background: linear-gradient(to right, #111827, #0f172a);
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+            padding: 8px 16px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            z-index: 1000;
+        }
+        
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body>
+
+    <!-- CLOUD CONNECTION STATUS BAR -->
+    <div id="connection-bar">
+        <div class="flex items-center gap-3">
+            <div id="cloud-led" class="w-2 h-2 rounded-full bg-red-500 shadow-[0_0_10px_#ef4444]"></div>
+            <div class="flex flex-col">
+                <span id="cloud-status-text" class="text-[10px] uppercase font-bold tracking-widest text-gray-400">Verificando...</span>
+                <span id="user-status-text" class="text-[8px] text-neon-teal uppercase font-bold tracking-widest">Cuenta Club</span>
+            </div>
+        </div>
+        <div class="flex items-center gap-4">
+            <div id="active-id-display" class="text-neon-gold font-mono font-bold text-[10px] hidden sm:block">--</div>
+            <button onclick="window.forceCloudSync()" class="text-[10px] bg-neon-blue/20 hover:bg-neon-blue/40 px-3 py-1 rounded text-neon-blue transition uppercase font-bold border border-neon-blue/30" title="Guardar copia en nube">☁️ Guardar</button>
+            <button onclick="window.logout()" class="text-[10px] bg-red-500/10 hover:bg-red-500/30 px-3 py-1 rounded text-red-400 border border-red-500/30 transition uppercase font-bold">Salir</button>
+        </div>
+    </div>
+
+    <!-- TOAST CONTAINER -->
+    <div id="toast-container" class="fixed top-14 right-4 z-[2000] flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- CUSTOM MODAL SYSTEM -->
+    <div id="custom-modal" class="hidden fixed inset-0 z-[3000] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 opacity-0 transition-opacity duration-300">
+        <div class="bg-dark-card border border-white/10 rounded-3xl shadow-2xl max-w-sm w-full transform scale-95 transition-transform duration-300 relative overflow-hidden" id="custom-modal-panel">
+            <div class="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-neon-teal to-neon-blue"></div>
+            <div class="p-8 text-center">
+                <div class="w-16 h-16 rounded-full bg-white/5 flex items-center justify-center mx-auto mb-6 border border-white/10 shadow-[0_0_20px_rgba(255,255,255,0.05)]" id="modal-icon">
+                    <span class="text-3xl">⚠️</span>
+                </div>
+                <h3 class="text-xl font-black text-white mb-2 uppercase tracking-widest" id="modal-title">Atención</h3>
+                <p class="text-xs text-gray-400 mb-8 font-medium leading-relaxed px-4" id="modal-msg">Mensaje de confirmación</p>
+                <div class="flex gap-3 justify-center" id="modal-actions"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 1. PORTADA / LOGIN (VISIBLE POR DEFECTO PARA ELEGIR SLOT) -->
+    <div id="landing-page" class="relative pt-16">
+        <div class="group cursor-pointer text-center max-w-md w-full px-6 flex flex-col items-center justify-center min-h-[80vh]">
+            <h1 class="text-5xl sm:text-7xl md:text-8xl font-black text-white tracking-tighter uppercase mb-4 animate-fade-in">Shoelace <span class="text-neon-teal neon-text block sm:inline">LAB</span></h1>
+            
+            <div class="bg-dark-card border border-neon-teal/30 p-8 rounded-3xl w-full max-w-sm shadow-[0_0_50px_rgba(29,233,182,0.1)] relative overflow-hidden">
+                <div class="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-neon-teal to-blue-500"></div>
+                
+                <h3 class="text-white font-bold uppercase tracking-widest mb-6 text-sm">Acceso al Club</h3>
+                <p class="text-gray-400 text-xs mb-6">Introduce tu ID de Club para sincronizar datos entre dispositivos.</p>
+                
+                <input type="text" id="login-id" class="w-full bg-black/50 border border-white/20 rounded-xl p-4 text-center text-neon-teal font-black uppercase tracking-widest mb-4 focus:border-neon-teal outline-none transition" placeholder="SHOELACE-CLUB-ID" value="SHOELACE-OFFICIAL-CLUB" onkeyup="if(event.key === 'Enter') window.enterApp()">
+                
+                <button onclick="window.enterApp()" class="w-full bg-neon-teal text-dark-bg font-bold py-3 rounded-xl uppercase tracking-widest hover:bg-white transition shadow-lg">
+                    Entrar al Sistema
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. MODULE HUB -->
+    <div id="module-hub" class="pt-16">
+        <div class="max-w-7xl w-full mx-auto animate-fade-in">
+            <div class="hub-card public-hub-card relative group" onclick="window.selectHubModule('public')">
+                <img src="https://images.unsplash.com/photo-1517466787929-bc90951d6428?q=80&w=2669&auto=format&fit=crop" class="hub-img grayscale group-hover:grayscale-0 transition-all duration-700" alt="Academia">
+                <div class="absolute inset-0 bg-gradient-to-r from-black via-black/50 to-transparent p-8 flex flex-col justify-center">
+                    <h2 class="text-neon-gold text-xs font-bold uppercase tracking-[0.3em] mb-2">Acceso Libre</h2>
+                    <h3 class="text-3xl md:text-5xl font-black text-white uppercase italic mb-4 leading-tight">Shoelace <br><span class="text-neon-teal">Experience</span></h3>
+                    <p class="text-gray-300 max-w-lg text-sm mb-6 hidden sm:block">Descubre nuestra metodología, nuestras instalaciones y por qué somos diferentes. El futuro del rendimiento deportivo empieza aquí.</p>
+                    <div class="flex items-center gap-3">
+                        <span class="bg-neon-teal text-dark-bg px-6 py-2 rounded-full font-bold text-xs uppercase tracking-widest hover:bg-white transition-colors">Entrar al Sitio Web</span>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
+                <div class="hub-card" onclick="window.selectHubModule('performance')"><img src="https://images.unsplash.com/photo-1551288049-bebda4e38f71?q=80&w=2670&auto=format&fit=crop" class="hub-img"><div class="hub-content"><div class="text-neon-teal text-xs font-bold uppercase tracking-widest mb-1">Analytics</div><h3 class="text-xl font-black text-white uppercase italic">Rendimiento</h3><span class="text-[10px] text-gray-400">🔒 Privado</span></div></div>
+                <div class="hub-card" onclick="window.selectHubModule('physical')"><img src="https://images.unsplash.com/photo-1534438327276-14e5300c3a48?q=80&w=2670&auto=format&fit=crop" class="hub-img"><div class="hub-content"><div class="text-neon-blue text-xs font-bold uppercase tracking-widest mb-1">Strength</div><h3 class="text-xl font-black text-white uppercase italic">Prep. Física</h3><span class="text-[10px] text-gray-400">🔒 Privado</span></div></div>
+                <div class="hub-card" onclick="window.selectHubModule('tactical')"><img src="https://images.unsplash.com/photo-1614632537190-23e4146777db?q=80&w=2670&auto=format&fit=crop" class="hub-img"><div class="hub-content"><div class="text-purple-400 text-xs font-bold uppercase tracking-widest mb-1">Strategy</div><h3 class="text-xl font-black text-white uppercase italic">Téc / Tác</h3><span class="text-[10px] text-gray-400">🔒 Privado</span></div></div>
+                <div class="hub-card" onclick="window.selectHubModule('management')"><img src="https://images.unsplash.com/photo-1550751827-4bd374c3f58b?q=80&w=2670&auto=format&fit=crop" class="hub-img"><div class="hub-content"><div class="text-neon-red text-xs font-bold uppercase tracking-widest mb-1">Staff</div><h3 class="text-xl font-black text-white uppercase italic">Gestión</h3><span class="text-[10px] text-gray-400">🔒 Privado</span></div></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MÓDULO 0: WEB PÚBLICA -->
+    <div id="app-public" class="app-section">
+        <!-- Hero Section -->
+        <div class="relative h-[60vh] min-h-[400px] flex items-center justify-center overflow-hidden">
+            <img src="https://images.unsplash.com/photo-1522778526097-ce0a22ce718d?q=80&w=2670&auto=format&fit=crop" class="absolute inset-0 w-full h-full object-cover opacity-30">
+            <div class="absolute inset-0 bg-gradient-to-b from-dark-bg via-transparent to-dark-bg"></div>
+            <div class="relative z-10 text-center px-4 max-w-4xl mx-auto">
+                <h1 class="text-4xl sm:text-6xl font-black text-white uppercase tracking-tighter mb-6">
+                    Forjando <span class="text-transparent bg-clip-text bg-gradient-to-r from-neon-teal to-blue-500">Atletas de Élite</span>
+                </h1>
+                <p class="text-gray-300 text-sm sm:text-lg max-w-2xl mx-auto leading-relaxed mb-8">
+                    Somos un laboratorio de fútbol donde la ciencia, la tecnología y la pasión se unen para maximizar tu potencial. Bienvenido a la revolución del entrenamiento.
+                </p>
+                <button onclick="document.getElementById('public-story').scrollIntoView({behavior: 'smooth'})" class="bg-white text-dark-bg px-8 py-3 rounded-full font-bold uppercase tracking-widest hover:bg-neon-teal transition-colors">
+                    Descubre Más
+                </button>
+            </div>
+        </div>
+        
+        <!-- ADDED EXPLICIT BACK BUTTON HERE AS REQUESTED -->
+        <div class="absolute top-20 right-4 z-50">
+            <button onclick="window.backToHub()" class="nav-pill px-4 py-2 rounded-lg bg-black/50 text-white border border-white/20 hover:bg-white/20 transition">🏠 Volver al Hub</button>
+        </div>
+
+        <!-- Section: Storytelling -->
+        <div id="public-story" class="max-w-7xl mx-auto px-4 py-20 border-b border-white/10">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-12 items-center">
+                <div class="relative">
+                    <div class="absolute -inset-4 bg-neon-teal/10 rounded-[2rem] blur-xl"></div>
+                    <img src="https://images.unsplash.com/photo-1511886929837-354d827aae26?q=80&w=2564&auto=format&fit=crop" class="relative rounded-[2rem] border border-white/10 shadow-2xl grayscale hover:grayscale-0 transition-all duration-700 w-full h-auto object-cover" alt="Shoelace Origen">
+                </div>
+                <div>
+                    <h2 class="text-neon-teal text-xs font-bold uppercase tracking-[0.2em] mb-2">El Origen</h2>
+                    <h3 class="text-3xl font-black text-white mb-6">¿Por qué <span class="text-neon-teal">Shoelace</span>?</h3>
+                    <div class="text-gray-400 space-y-4 leading-relaxed text-sm sm:text-base">
+                        <p>Posiblemente te lo estarás preguntando. Si eres deportista necesitas zapatillas para correr. O botas, si juegas sobre césped.</p>
+                        <p>Si quieres caminar con seguridad para evitar tropezar y llegar lejos debes hacer bien los lazos. <strong class="text-white">Si los atas con fuerza, durarán más tiempo.</strong></p>
+                        <p>Queríamos asociar nuestro nombre a una manera en la que se crean fuertes lazos en el deporte. Y no hay una acción más cotidiana que atarte bien los zapatos cuando vas a competir. Si lo haces bien, crearás un lazo. Si te equivocas, se desatarán y caerás por el camino.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Section: Servicios (RESTORED) -->
+        <div class="max-w-7xl mx-auto px-4 py-20">
+            <h2 class="text-center text-3xl font-black text-white mb-12 uppercase">Nuestros Servicios</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                <!-- Salud -->
+                <div class="shoelace-card p-8 rounded-3xl hover:-translate-y-2 transition-transform group">
+                    <div class="text-4xl mb-4 group-hover:scale-110 transition-transform">🩺</div>
+                    <h4 class="text-lg font-bold text-white mb-2">Salud</h4>
+                    <p class="text-xs text-gray-400">Lo primero que el deportista debe conocer, cuidar y desarrollar es su cuerpo y mente.</p>
+                </div>
+                <!-- Formación -->
+                <div class="shoelace-card p-8 rounded-3xl hover:-translate-y-2 transition-transform group">
+                    <div class="text-4xl mb-4 group-hover:scale-110 transition-transform">🎓</div>
+                    <h4 class="text-lg font-bold text-white mb-2">Formación</h4>
+                    <p class="text-xs text-gray-400">La metodología a impartir se basa en crear conocimientos sólidos.</p>
+                </div>
+                <!-- Rendimiento -->
+                <div class="shoelace-card p-8 rounded-3xl hover:-translate-y-2 transition-transform group">
+                    <div class="text-4xl mb-4 group-hover:scale-110 transition-transform">🚀</div>
+                    <h4 class="text-lg font-bold text-white mb-2">Rendimiento</h4>
+                    <p class="text-xs text-gray-400">Seguimiento y control personalizado para valorar el rendimiento y la evolución del deportista.</p>
+                </div>
+                <!-- Marketing -->
+                <div class="shoelace-card p-8 rounded-3xl hover:-translate-y-2 transition-transform group">
+                    <div class="text-4xl mb-4 group-hover:scale-110 transition-transform">📢</div>
+                    <h4 class="text-lg font-bold text-white mb-2">Marketing</h4>
+                    <p class="text-xs text-gray-400">Enfocamos el marketing del deportista en potenciar su marca personal y visibilidad.</p>
+                </div>
+                <!-- Representación -->
+                <div class="shoelace-card p-8 rounded-3xl hover:-translate-y-2 transition-transform group">
+                    <div class="text-4xl mb-4 group-hover:scale-110 transition-transform">🤝</div>
+                    <h4 class="text-lg font-bold text-white mb-2">Asesoramiento</h4>
+                    <p class="text-xs text-gray-400">Asesoramiento y representación: un servicio necesario para guiar la carrera del deportista.</p>
+                </div>
+                <!-- Clubes -->
+                <div class="shoelace-card p-8 rounded-3xl hover:-translate-y-2 transition-transform group border border-purple-500/30">
+                    <div class="text-4xl mb-4 group-hover:scale-110 transition-transform">🏢</div>
+                    <h4 class="text-lg font-bold text-white mb-2">Clubes</h4>
+                    <p class="text-xs text-gray-400">Los clubes tienen la posibilidad de obtener informes profesionales externos y detallados.</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Section: Clubes & Scouting (RESTORED) -->
+        <div class="bg-black/40 py-20 border-y border-white/5">
+            <div class="max-w-7xl mx-auto px-4">
+                <div class="flex flex-col md:flex-row gap-12">
+                    <div class="flex-1">
+                        <h2 class="text-purple-400 text-xs font-bold uppercase tracking-[0.2em] mb-4">Área Profesional</h2>
+                        <h3 class="text-3xl font-black text-white mb-6">¿Cómo trabajamos con Clubes?</h3>
+                        <p class="text-gray-400 mb-6">Ofrecemos una opinión externa experta previa a la contratación, o información detallada para valorar fichajes.</p>
+                        <ul class="space-y-4 text-sm text-gray-300">
+                            <li class="p-4 bg-white/5 rounded-xl border-l-4 border-purple-500">
+                                <strong class="block text-white mb-1">Informes de Seguimiento</strong>
+                                Análisis detallado de jugadores y entrenadores.
+                            </li>
+                            <li class="p-4 bg-white/5 rounded-xl border-l-4 border-purple-500">
+                                <strong class="block text-white mb-1">Scouting Jugadores</strong>
+                                Informes en función de perfiles marcados por la dirección deportiva.
+                            </li>
+                            <li class="p-4 bg-white/5 rounded-xl border-l-4 border-purple-500">
+                                <strong class="block text-white mb-1">Análisis de Equipos</strong>
+                                Valoración táctica y de rendimiento de equipos rivales o propios.
+                            </li>
+                        </ul>
+                    </div>
+                    <div class="flex-1 flex items-center justify-center">
+                        <div class="relative w-full h-80 rounded-[3rem] overflow-hidden border border-white/10">
+                            <img src="https://images.unsplash.com/photo-1574629810360-7efbbe195018?q=80&w=2670&auto=format&fit=crop" class="w-full h-full object-cover">
+                            <div class="absolute inset-0 bg-purple-900/30 flex items-center justify-center">
+                                <span class="text-white font-black text-4xl uppercase tracking-widest opacity-80">Scouting PRO</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Section: Eventos (RESTORED) -->
+        <div class="max-w-7xl mx-auto px-4 py-20">
+            <h2 class="text-center text-3xl font-black text-white mb-12 uppercase">Eventos Shoelace</h2>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                <div class="shoelace-card p-8 rounded-[2rem] flex flex-col justify-between h-64 relative group overflow-hidden bg-gray-900">
+                    <img src="https://images.unsplash.com/photo-1551958219-acbc608c6377?q=80&w=2670&auto=format&fit=crop" class="absolute inset-0 w-full h-full object-cover opacity-60 group-hover:scale-110 transition-transform duration-700" alt="Campus Futbol">
+                    <div class="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-transparent"></div>
+                    <div class="relative z-10">
+                        <span class="bg-neon-teal text-black text-[10px] font-bold px-2 py-1 rounded shadow-lg">CAMPUS</span>
+                        <h3 class="text-2xl font-black text-white mt-2 drop-shadow-md">Tecnificación Fútbol</h3>
+                    </div>
+                    <div class="relative z-10">
+                        <p class="text-sm text-gray-200 font-medium">Campus Pedro Porro & La Academia CDB.</p>
+                    </div>
+                </div>
+                <div class="shoelace-card p-8 rounded-[2rem] flex flex-col justify-between h-64 relative group overflow-hidden bg-gray-800">
+                    <img src="https://images.unsplash.com/photo-1511886929837-354d827aae26?q=80&w=2564&auto=format&fit=crop" class="absolute inset-0 w-full h-full object-cover opacity-70 group-hover:scale-110 transition-transform duration-700" alt="Fútbol Base"> 
+                    <div class="absolute inset-0 bg-gradient-to-t from-black via-black/30 to-transparent"></div>
+                    <div class="relative z-10">
+                        <span class="bg-orange-500 text-white text-[10px] font-bold px-2 py-1 rounded shadow-lg">TORNEOS</span>
+                        <h3 class="text-2xl font-black text-white mt-2 drop-shadow-md">MOMA Experience</h3>
+                    </div>
+                    <div class="relative z-10">
+                        <div class="backdrop-blur-md bg-white/10 rounded-xl p-2 border border-white/10 inline-block">
+                            <p class="text-sm text-white font-bold drop-shadow-md">Fútbol Femenino & Base de Alto Nivel.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Footer / Contacto (MODIFIED: Instagram Only) -->
+        <footer class="border-t border-white/10 mt-10 py-16 bg-black/80">
+            <div class="max-w-4xl mx-auto px-4 text-center">
+                <h2 class="text-3xl font-black text-white uppercase mb-8">Síguenos</h2>
+                <div class="flex justify-center mb-12">
+                    <div class="p-8 border border-white/10 rounded-[2rem] hover:border-pink-500/50 transition cursor-pointer group bg-gradient-to-br from-purple-900/20 to-pink-900/20">
+                        <a href="https://instagram.com/beshoelace" target="_blank" class="block">
+                            <div class="text-5xl mb-4 text-pink-500 flex justify-center group-hover:scale-110 transition-transform duration-300">
+                                <!-- SVG for Instagram -->
+                                <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="5" ry="5"></rect><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"></path><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"></line></svg>
+                            </div>
+                            <div class="text-xs text-gray-400 uppercase font-bold tracking-widest mb-1">Instagram Oficial</div>
+                            <span class="text-2xl text-white font-black hover:text-pink-400 transition">@beshoelace</span>
+                        </a>
+                    </div>
+                </div>
+                <div class="flex flex-col items-center gap-2">
+                    <p class="text-gray-600 text-[10px] uppercase tracking-widest">© 2024 Shoelace Academy. Designed for Elite Performance.</p>
+                </div>
+            </div>
+        </footer>
+    </div>
+
+    <!-- MÓDULO 1: RENDIMIENTO -->
+    <div id="app-performance" class="app-section">
+        <header class="max-w-7xl mx-auto px-4 pt-2 pb-6 flex flex-col sm:flex-row justify-between items-start sm:items-end gap-4">
+            <div>
+                <h1 class="text-3xl sm:text-5xl font-black text-white tracking-tighter uppercase leading-none opacity-50">Shoelace <span class="text-neon-teal">LAB</span></h1>
+                <div class="flex items-center gap-2 mt-2">
+                    <p class="text-[10px] text-gray-500 font-bold uppercase tracking-[0.4em]">Performance Analytics v7.0</p>
+                    <!-- NEW: REAL TIME COUNTER -->
+                    <span id="perf-counter" class="bg-neon-blue/20 text-[9px] text-neon-blue px-2 py-0.5 rounded border border-neon-blue/30 font-bold uppercase">0 Perfiles</span>
+                </div>
+            </div>
+            <!-- ADDED EXPLICIT BACK BUTTON -->
+            <div class="flex gap-2">
+                <button onclick="window.backToHub()" class="nav-pill px-4 py-2 rounded-lg bg-white/10 text-white border border-white/20 hover:bg-white/20 transition shrink-0">🏠 Volver al Hub</button>
+            </div>
+        </header>
+        <div class="max-w-7xl mx-auto px-4 mb-6 overflow-x-auto no-scrollbar pb-2">
+            <nav class="flex bg-white/5 p-1 rounded-2xl w-max border border-white/5">
+                <button id="btn-ind" onclick="window.switchTab('ind')" class="nav-pill px-6 py-2 rounded-xl active">Individual</button>
+                <button id="btn-h2h" onclick="window.switchTab('h2h')" class="nav-pill px-6 py-2 rounded-xl">H2H (Vs)</button>
+                <button id="btn-csv" onclick="window.switchTab('csv')" class="nav-pill px-6 py-2 rounded-xl">Data Center</button>
+            </nav>
+        </div>
+        <div id="ind" class="tab-content max-w-7xl mx-auto px-4 pb-20">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+                <div class="lg:col-span-4 space-y-6">
+                    <div class="shoelace-card p-6 rounded-[2rem] text-center">
+                        <div class="w-20 h-20 bg-neon-teal/10 rounded-full mx-auto flex items-center justify-center border border-neon-teal/30 mb-6 text-neon-teal text-3xl font-black" id="ind-initials">--</div>
+                        <h2 id="ind-name" class="text-xl font-black text-white uppercase mb-4">Seleccione Atleta</h2>
+                        <select id="player-select-individual" onchange="window.updateHistorySelector(this.value)" class="w-full bg-dark-card border border-white/10 p-3 rounded-xl text-xs font-bold uppercase text-gray-300 outline-none focus:border-neon-teal cursor-pointer mb-2"></select>
+                        <div class="relative"><label class="text-[10px] text-neon-blue font-bold uppercase mb-1 block text-left ml-1">Fecha Evaluación</label><select id="history-select" onchange="window.loadIndividual(document.getElementById('player-select-individual').value, this.value)" class="w-full bg-dark-card/50 border border-neon-blue/30 p-2 rounded-lg text-xs font-mono text-neon-blue outline-none cursor-pointer"><option value="-1">Cargando...</option></select></div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-4">
+                        <div class="shoelace-card p-4 sm:p-5 rounded-2xl"><span class="text-[10px] text-neon-teal font-bold uppercase">Yo-Yo Level</span><div id="metric-level" class="text-xl sm:text-2xl font-black text-white mt-1">-</div></div>
+                        <div class="shoelace-card p-4 sm:p-5 rounded-2xl"><span class="text-[10px] text-neon-blue font-bold uppercase">VO2 Max</span><div id="metric-vo2" class="text-xl sm:text-2xl font-black text-white mt-1">-</div></div>
+                        <div class="shoelace-card p-4 sm:p-5 rounded-2xl"><span class="text-[10px] text-orange-400 font-bold uppercase">Potencia</span><div id="metric-power" class="text-xl sm:text-2xl font-black text-white mt-1">-</div></div>
+                        <div class="shoelace-card p-4 sm:p-5 rounded-2xl"><span class="text-[10px] text-purple-400 font-bold uppercase">RM Est.</span><div id="metric-rm" class="text-xl sm:text-2xl font-black text-white mt-1">-</div></div>
+                    </div>
+                    <div class="shoelace-card p-6 rounded-[2rem]">
+                        <h3 class="text-xs font-bold text-gray-500 uppercase tracking-widest mb-4">FMS Score</h3><div id="ind-fms" class="space-y-2"></div>
+                    </div>
+                </div>
+                <div class="lg:col-span-8 space-y-12">
+                    <div class="shoelace-card p-4 sm:p-8 rounded-[2.5rem] min-h-[500px] flex flex-col justify-center relative overflow-hidden z-0">
+                        <div class="flex justify-between items-center mb-6 px-2 relative z-10">
+                            <h3 id="chart-title" class="text-xl font-bold text-white uppercase tracking-widest">Mapa Biomecánico</h3>
+                            <div class="flex bg-black/40 rounded-lg p-1 border border-white/10"><button onclick="window.toggleChartMode('radar')" class="px-4 py-1.5 rounded text-[10px] font-bold uppercase bg-neon-teal text-black transition">Radar</button><button onclick="window.toggleChartMode('line')" class="px-4 py-1.5 rounded text-[10px] font-bold uppercase text-gray-400 hover:text-white transition">Evolución</button></div>
+                        </div>
+                        <div class="flex-1 relative w-full h-full flex items-center justify-center"><div id="container-radar" class="w-full h-full absolute inset-0 transition-opacity duration-500 p-4"><canvas id="radarInd"></canvas></div><div id="container-line" class="w-full h-full absolute inset-0 opacity-0 pointer-events-none transition-opacity duration-500 p-4"><canvas id="evolutionChart"></canvas></div></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div id="h2h" class="tab-content hidden max-w-7xl mx-auto px-4 pb-20">
+             <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+                 <div class="lg:col-span-4 space-y-6">
+                     <div class="shoelace-card p-6 rounded-[2rem] text-center">
+                         <h2 class="text-xl font-bold text-white mb-6 uppercase tracking-widest">Versus Mode</h2>
+                         <div class="space-y-4">
+                             <div><label class="text-[10px] text-neon-blue font-bold uppercase mb-2 block text-left">Jugador 1</label><select id="select-p1" class="w-full bg-dark-card border border-neon-blue/30 p-3 rounded-xl text-xs text-white font-bold uppercase outline-none focus:border-neon-blue"></select></div>
+                             <div class="flex justify-center text-gray-500 font-black text-lg">VS</div>
+                             <div><label class="text-[10px] text-orange-500 font-bold uppercase mb-2 block text-left">Jugador 2</label><select id="select-p2" class="w-full bg-dark-card border border-orange-500/30 p-3 rounded-xl text-xs text-white font-bold uppercase outline-none focus:border-orange-500"></select></div>
+                         </div>
+                         <button onclick="window.loadH2H()" class="w-full mt-8 bg-white/10 hover:bg-white/20 px-8 py-4 rounded-xl text-xs font-bold uppercase tracking-widest transition border border-white/10 hover:border-neon-teal/50">Generar Comparativa</button>
+                     </div>
+                 </div>
+                 <div class="lg:col-span-8"><div class="shoelace-card p-4 sm:p-8 rounded-[2.5rem] min-h-[500px] flex flex-col justify-center relative bg-gradient-to-br from-dark-card to-black/50"><canvas id="radarH2H"></canvas></div></div>
+             </div>
+        </div>
+        <div id="csv" class="tab-content hidden max-w-7xl mx-auto px-4">
+             <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                 <div class="shoelace-card p-8 sm:p-12 rounded-[3rem] text-center border-2 border-dashed border-white/10 hover:border-neon-teal/50 transition-colors cursor-pointer group" onclick="document.getElementById('csv-file').click()">
+                     <div class="text-4xl sm:text-6xl mb-6 opacity-30 group-hover:opacity-100 transition-opacity">📂</div><h3 class="text-xl sm:text-2xl font-black text-white uppercase">Cargar CSV</h3>
+                     <div class="max-w-xs mx-auto mt-4 mb-4" onclick="event.stopPropagation()"><label class="text-[10px] text-gray-400 font-bold uppercase mb-2 block">Fecha de Evaluación</label><input type="date" id="import-date" class="data-input text-center font-bold text-neon-teal bg-dark-card"></div>
+                     <button onclick="event.stopPropagation(); document.getElementById('csv-file').click()" class="mt-4 bg-neon-teal text-dark-bg font-bold py-3 px-8 rounded-xl hover:bg-white transition uppercase text-xs tracking-widest">Seleccionar Archivo</button><input type="file" id="csv-file" class="hidden" accept=".csv" onchange="window.uploadCSV(this)">
+                 </div>
+                 <div class="shoelace-card p-8 sm:p-12 rounded-[3rem]"><h3 class="text-lg font-bold text-white mb-6">Herramientas de Datos</h3><div class="space-y-4"><button onclick="window.downloadCSVTemplate()" class="w-full border border-white/20 hover:border-neon-teal bg-white/5 hover:bg-white/10 text-white font-bold py-3 rounded-xl transition flex items-center justify-center gap-3 text-xs uppercase tracking-widest"><span>📄</span> Descargar Plantilla CSV</button><button onclick="window.loadDemoData()" class="w-full border border-neon-blue/30 hover:border-neon-blue bg-neon-blue/10 hover:bg-neon-blue/20 text-neon-blue font-bold py-3 rounded-xl transition flex items-center justify-center gap-3 text-xs uppercase tracking-widest"><span>⚡</span> Cargar Datos de Prueba</button></div></div>
+             </div>
+        </div>
+    </div>
+
+    <!-- MÓDULO 2: GESTIÓN -->
+    <div id="app-management" class="app-section">
+        <header class="max-w-7xl mx-auto px-4 mb-8">
+            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-end border-b border-white/10 pb-4 gap-4">
+                <div>
+                    <h1 class="text-2xl md:text-3xl font-black text-white tracking-tight uppercase opacity-50">Control <span class="text-gray-500">Center</span></h1>
+                    <div class="flex items-center gap-2 mt-1">
+                        <p class="text-[10px] text-neon-teal font-bold uppercase tracking-[0.2em]">Gestión & Staff</p>
+                        <!-- NEW: REAL TIME COUNTER -->
+                        <span id="mgmt-counter" class="bg-neon-teal/20 text-[9px] text-neon-teal px-2 py-0.5 rounded border border-neon-teal/30 font-bold uppercase">0 Atletas</span>
+                    </div>
+                </div>
+                <!-- ADDED EXPLICIT BACK BUTTON HERE AS REQUESTED -->
+                <div class="flex gap-2">
+                    <button onclick="window.backToHub()" class="nav-pill px-4 py-2 rounded-lg bg-white/10 text-white border border-white/20 hover:bg-white/20 transition">🏠 Volver al Hub</button>
+                </div>
+            </div>
+            
+            <div class="w-full sm:w-auto overflow-x-auto no-scrollbar pb-1">
+                <nav class="flex gap-1 min-w-max">
+                    <button onclick="window.renderView('dashboard')" id="nav-dashboard" class="nav-pill px-4 py-2 rounded-lg active">Dashboard</button>
+                    <button onclick="window.renderView('attendance')" id="nav-attendance" class="nav-pill px-4 py-2 rounded-lg">Asistencia</button>
+                    <button onclick="window.renderView('athletes')" id="nav-athletes" class="nav-pill px-4 py-2 rounded-lg">Directorio</button>
+                    <button onclick="window.renderView('data-entry')" id="nav-data-entry" class="nav-pill px-4 py-2 rounded-lg text-neon-red bg-neon-red/10 border border-neon-red/30">Configuración</button>
+                </nav>
+            </div>
+        </header>
+        <main class="max-w-7xl mx-auto px-4 pb-12"><div id="content-container"></div></main>
+    </div>
+
+    <!-- MODAL EDITAR JUGADOR -->
+    <div id="player-edit-modal" class="hidden fixed inset-0 z-[100] bg-dark-bg/95 backdrop-blur-xl flex items-center justify-center p-4">
+        <div class="w-full max-w-md bg-dark-card rounded-3xl border border-neon-teal/30 shadow-2xl p-8">
+            <h3 class="text-xl font-bold text-white mb-6 uppercase tracking-widest text-neon-teal">Editar Perfil</h3>
+            <input type="hidden" id="edit-player-id">
+            <div class="space-y-4">
+                <div><label class="data-label">Nombre Completo</label><input type="text" id="edit-player-name" class="data-input"></div>
+                <div><label class="data-label">Grupo / Categoría</label><input type="text" id="edit-player-group" class="data-input"></div>
+                <div>
+                    <label class="data-label">Días de Entrenamiento</label>
+                    <div class="grid grid-cols-2 gap-2 mt-2" id="edit-player-days-container">
+                        <!-- Checkboxes injected via JS -->
+                    </div>
+                </div>
+            </div>
+            <div class="flex gap-4 mt-8">
+                <button onclick="document.getElementById('player-edit-modal').classList.add('hidden')" class="flex-1 py-3 rounded-xl border border-white/10 text-gray-400 font-bold text-xs uppercase">Cancelar</button>
+                <button onclick="window.savePlayerEdits()" class="flex-1 py-3 rounded-xl bg-neon-teal text-black font-bold uppercase text-xs hover:bg-white transition shadow-[0_0_15px_rgba(29,233,182,0.3)]">Guardar Cambios</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MÓDULO 3: PREPARACIÓN FÍSICA -->
+    <div id="app-physical" class="app-section">
+        <header class="max-w-7xl mx-auto px-4 pt-2 pb-8 flex flex-col sm:flex-row justify-between items-start sm:items-end gap-4">
+             <div>
+                 <h1 class="text-2xl sm:text-3xl md:text-5xl font-black text-white tracking-tighter uppercase leading-none opacity-50">Physical <span class="text-neon-teal">LAB</span></h1>
+                 <div class="flex items-center gap-2 mt-2">
+                    <p class="text-[10px] text-gray-500 font-bold uppercase tracking-[0.4em]">Strength & Conditioning</p>
+                    <!-- NEW: REAL TIME COUNTER -->
+                    <span id="phys-counter" class="bg-neon-blue/20 text-[9px] text-neon-blue px-2 py-0.5 rounded border border-neon-blue/30 font-bold uppercase">0 Sesiones</span>
+                 </div>
+             </div>
+             <!-- ADDED EXPLICIT BACK BUTTON -->
+             <div class="flex gap-2 flex-wrap justify-end">
+                <button onclick="window.backToHub()" class="nav-pill px-6 py-2 rounded-xl bg-white/10 text-white border border-white/20 hover:bg-white/20 transition">🏠 Volver</button>
+                <button onclick="window.openPhysicalModal('session')" class="nav-pill px-6 py-2 rounded-xl bg-neon-blue/20 text-neon-blue border border-neon-blue/50 text-xs font-bold uppercase tracking-widest hover:bg-neon-blue/40 transition">➕ Planificar Sesión</button>
+                <button onclick="window.openPhysicalModal('injury')" class="nav-pill px-6 py-2 rounded-xl bg-red-500/20 text-red-400 border border-red-500/50 text-xs font-bold uppercase tracking-widest hover:bg-red-500/40 transition">🚑 Reporte Lesión</button>
+             </div>
+        </header>
+        <div class="max-w-7xl mx-auto px-4 mb-8 overflow-x-auto no-scrollbar pb-2">
+            <nav class="flex bg-white/5 p-1 rounded-2xl w-max border border-white/5"><button onclick="window.renderPhysicalView('cad_juv')" id="btn-phy-cad" class="nav-pill px-6 py-2 rounded-xl active">Cadetes / Juveniles</button><button onclick="window.renderPhysicalView('inf')" id="btn-phy-inf" class="nav-pill px-6 py-2 rounded-xl">Infantiles</button><button onclick="window.renderPhysicalView('ben_ale')" id="btn-phy-ben" class="nav-pill px-6 py-2 rounded-xl">Benj / Alev</button><button onclick="window.renderPhysicalView('readapt')" id="btn-phy-rea" class="nav-pill px-6 py-2 rounded-xl text-red-400 border border-red-500/30">Readaptación</button></nav>
+        </div>
+        <div id="physical-container" class="max-w-7xl mx-auto px-4 pb-20"></div>
+    </div>
+
+    <!-- MODAL NUEVA SESIÓN FÍSICA -->
+    <div id="phys-session-modal" class="hidden fixed inset-0 z-[100] bg-dark-bg/95 backdrop-blur-xl flex items-center justify-center p-4">
+        <div class="w-full max-w-lg bg-dark-card rounded-3xl border border-neon-blue/30 shadow-2xl p-8">
+            <h3 class="text-xl font-bold text-white mb-6 uppercase tracking-widest text-neon-blue">Nueva Sesión Grupal</h3>
+            <div class="space-y-4">
+                <div><label class="data-label">Fecha</label><input type="date" id="phys-sess-date" class="data-input"></div>
+                <div><label class="data-label">Categoría</label><select id="phys-sess-cat" class="data-input bg-dark-card"><option value="cad_juv">Cadetes / Juveniles</option><option value="inf">Infantiles</option><option value="ben_ale">Benjamines / Alevines</option></select></div>
+                <div><label class="data-label">Rutina (1 Ejercicio por línea)</label><textarea id="phys-sess-content" class="data-input h-32 font-mono text-xs" placeholder="Sentadilla 4x6&#10;Press Banca 3x8&#10;Dominadas 3xFall"></textarea></div>
+                <div class="grid grid-cols-2 gap-4"><div><label class="data-label">Volumen Total (Series)</label><input type="number" id="phys-sess-vol" class="data-input" placeholder="Ej: 12"></div><div><label class="data-label">RPE Objetivo (1-10)</label><input type="number" id="phys-sess-rpe" class="data-input" placeholder="7"></div></div>
+            </div>
+            <div class="flex gap-4 mt-8"><button onclick="document.getElementById('phys-session-modal').classList.add('hidden')" class="flex-1 py-3 rounded-xl border border-white/10 text-gray-400 hover:text-white transition uppercase text-xs font-bold">Cancelar</button><button onclick="window.savePhysicalSession()" class="flex-1 py-3 rounded-xl bg-neon-blue text-white font-bold uppercase text-xs hover:bg-blue-600 transition shadow-[0_0_20px_rgba(59,130,246,0.3)]">Guardar Sesión</button></div>
+        </div>
+    </div>
+
+    <!-- MÓDULO 4: TÉCNICO/TÁCTICO -->
+    <div id="app-tactical" class="app-section">
+        <header class="max-w-7xl mx-auto px-4 pt-2 pb-8 flex flex-col sm:flex-row justify-between items-start sm:items-end gap-4">
+             <div>
+                 <h1 class="text-2xl sm:text-3xl md:text-5xl font-black text-white tracking-tighter uppercase leading-none opacity-50">Tactical <span class="text-neon-teal">ROOM</span></h1>
+                 <div class="flex items-center gap-2 mt-2">
+                    <p class="text-[10px] text-gray-500 font-bold uppercase tracking-[0.4em]">Game Analysis</p>
+                 </div>
+             </div>
+             <!-- REORGANIZED HEADER WITH BACK BUTTON -->
+             <div class="flex flex-col sm:flex-row gap-2 items-end">
+                <div class="flex gap-2 overflow-x-auto no-scrollbar py-2"><button onclick="window.renderTacticalLog('all')" class="nav-pill px-4 py-1 rounded-full border border-white/20 hover:bg-white/10 text-xs active">Todos</button><button onclick="window.renderTacticalLog('Ataque')" class="nav-pill px-4 py-1 rounded-full border border-neon-blue/30 text-neon-blue hover:bg-neon-blue/10 text-xs">Ataque</button><button onclick="window.renderTacticalLog('Defensa')" class="nav-pill px-4 py-1 rounded-full border border-red-500/30 text-red-400 hover:bg-red-500/10 text-xs">Defensa</button><button onclick="window.renderTacticalLog('Transición')" class="nav-pill px-4 py-1 rounded-full border border-neon-gold/30 text-neon-gold hover:bg-neon-gold/10 text-xs">Transición</button></div>
+                <div class="flex gap-2">
+                    <button onclick="window.backToHub()" class="nav-pill px-6 py-2 rounded-xl bg-white/10 text-white border border-white/20 hover:bg-white/20 transition">🏠 Volver</button>
+                    <button onclick="document.getElementById('tact-data-entry').classList.remove('hidden')" class="nav-pill px-6 py-2 rounded-xl bg-purple-500/20 text-purple-400 border border-purple-500/50 w-full sm:w-auto text-center shrink-0">📥 Nueva Ficha</button>
+                </div>
+             </div>
+        </header>
+        <div class="max-w-7xl mx-auto px-4 pb-20"><div id="tact-log-container" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"></div><p id="tact-empty-msg" class="text-center py-20 text-gray-500 text-sm hidden">No hay fichas tácticas registradas.</p></div>
+    </div>
+
+    <!-- MODAL NUEVA FICHA TÁCTICA -->
+    <div id="tact-data-entry" class="hidden fixed inset-0 z-[100] bg-dark-bg/95 backdrop-blur-xl flex items-center justify-center p-4">
+        <div class="w-full max-w-lg bg-dark-card rounded-3xl border border-purple-500/30 shadow-2xl p-8">
+            <h3 class="text-xl font-bold text-white mb-6 uppercase tracking-widest text-purple-400">Nueva Ficha Táctica</h3>
+            <div class="space-y-4">
+                <div><label class="data-label">Título / Concepto</label><input type="text" id="tact-concept" class="data-input" placeholder="Ej: Salida de balón"></div>
+                <div class="grid grid-cols-2 gap-4"><div><label class="data-label">Fase del Juego</label><select id="tact-phase" class="data-input bg-dark-card"><option value="Ataque">Ataque</option><option value="Defensa">Defensa</option><option value="Transición">Transición</option><option value="ABP">ABP</option></select></div><div><label class="data-label">Fecha</label><input type="date" id="tact-date" class="data-input"></div></div>
+                
+                <!-- NEW: FILE INPUT SECTION -->
+                <div class="bg-black/20 p-3 rounded-xl border border-white/5">
+                    <label class="data-label mb-2">Multimedia (PDF o Imagen)</label>
+                    <div class="flex gap-2 mb-2">
+                        <button type="button" onclick="document.getElementById('tact-file-input-group').classList.remove('hidden'); document.getElementById('tact-url-input-group').classList.add('hidden');" class="text-[10px] uppercase font-bold px-3 py-1 rounded bg-purple-500/20 text-purple-300 border border-purple-500/30 hover:bg-purple-500 hover:text-white transition">Subir Archivo</button>
+                        <button type="button" onclick="document.getElementById('tact-file-input-group').classList.add('hidden'); document.getElementById('tact-url-input-group').classList.remove('hidden');" class="text-[10px] uppercase font-bold px-3 py-1 rounded bg-white/5 text-gray-400 border border-white/10 hover:bg-white/10 transition">Usar URL</button>
+                    </div>
+                    <div id="tact-file-input-group">
+                        <input type="file" id="tact-file-upload" accept="application/pdf, image/*" class="text-xs text-gray-400 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-[10px] file:font-bold file:bg-purple-500 file:text-white hover:file:bg-purple-600 cursor-pointer">
+                        <p class="text-[9px] text-gray-500 mt-1">Máx 1MB (Para archivos grandes, usa URL).</p>
+                    </div>
+                    <div id="tact-url-input-group" class="hidden">
+                        <input type="text" id="tact-url" class="data-input" placeholder="https://...">
+                    </div>
+                </div>
+
+                <div><label class="data-label">Descripción / Tareas</label><textarea id="tact-desc" class="data-input h-24" placeholder="Descripción de la tarea..."></textarea></div>
+            </div>
+            <div class="flex gap-4 mt-8"><button onclick="document.getElementById('tact-data-entry').classList.add('hidden')" class="flex-1 py-3 rounded-xl border border-white/10 text-gray-400 font-bold text-xs uppercase">Cancelar</button><button onclick="window.saveTacticalData()" class="flex-1 py-3 rounded-xl bg-purple-600 text-white font-bold uppercase text-xs hover:bg-purple-700 transition">Guardar Ficha</button></div>
+        </div>
+    </div>
+
+    <!-- MODAL DETALLE TÁCTICO -->
+    <div id="tact-detail-modal" class="hidden fixed inset-0 z-[100] bg-dark-bg/95 backdrop-blur-xl flex items-center justify-center p-4">
+        <div class="w-full max-w-3xl bg-dark-card rounded-3xl border border-purple-500/30 shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
+            <div class="p-6 border-b border-white/10 flex justify-between items-center bg-black/20">
+                <div><h3 id="tact-modal-title" class="text-xl font-bold text-white uppercase tracking-widest">Concepto</h3><div class="flex gap-2 mt-1"><span id="tact-modal-phase" class="text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 rounded bg-white/10 text-gray-300">Fase</span><span id="tact-modal-date" class="text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 rounded bg-white/5 text-gray-500">Fecha</span></div></div>
+                <button onclick="document.getElementById('tact-detail-modal').classList.add('hidden')" class="text-gray-400 hover:text-white transition text-2xl">×</button>
+            </div>
+            <div class="p-6 overflow-y-auto custom-scrollbar flex-1"><div id="tact-modal-media" class="mb-6 rounded-xl overflow-hidden hidden bg-black/50"></div><div class="prose prose-invert prose-sm max-w-none"><h4 class="text-neon-teal font-bold uppercase text-xs mb-2">Descripción / Tareas</h4><p id="tact-modal-desc" class="text-gray-300 whitespace-pre-wrap leading-relaxed"></p></div></div>
+            <div class="p-4 bg-black/20 border-t border-white/10 flex justify-between"><button id="btn-delete-tact" class="px-6 py-2 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/30 text-xs font-bold uppercase tracking-widest transition">🗑️ Eliminar Ficha</button><button onclick="document.getElementById('tact-detail-modal').classList.add('hidden')" class="px-6 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold uppercase tracking-widest transition">Cerrar</button></div>
+        </div>
+    </div>
+
+    <!-- LOCK SCREEN -->
+    <div id="lock-screen" class="hidden fixed inset-0 z-[100] bg-dark-bg/95 backdrop-blur-xl flex items-center justify-center p-4">
+        <div class="w-full max-w-sm text-center p-8 bg-dark-card/50 rounded-3xl border border-white/10 shadow-2xl">
+            <div class="w-16 h-16 bg-dark-card rounded-full flex items-center justify-center mx-auto mb-6 border border-white/10"><span class="text-2xl">🔐</span></div>
+            <p id="lock-message" class="text-xs text-gray-500 mb-8 font-mono text-neon-teal">SEGURIDAD</p>
+            <input type="password" id="mgmt-pass-input" placeholder="PASS" class="lock-input w-full p-4 rounded-xl mb-6" onkeyup="if(event.key === 'Enter') window.unlockSystem()">
+            <button onclick="window.unlockSystem()" class="w-full bg-white text-dark-bg font-black py-4 rounded-xl hover:bg-neon-teal transition-all uppercase tracking-widest text-xs mb-4">Desbloquear</button>
+            <button onclick="window.backToHub()" class="text-xs text-gray-500 hover:text-white uppercase tracking-widest transition-colors flex items-center justify-center w-full gap-2"><span>←</span> Cancelar / Volver</button>
+            <p class="mt-4 text-[10px] text-gray-600">Pass: 'admin'</p>
+        </div>
+    </div>
+    
+    <input type="file" id="backup-file" class="hidden" accept=".json" onchange="window.uploadBackupFile(this)">
+
+    <!-- SCRIPT -->
+    <script>
+        // --- 0. UTILS & CONFIG ---
+        
+        // 🚨 IMPORTANTE: SI VAS A ALOJAR ESTO EN TU PROPIO DOMINIO EXTERNO
+        // Descomenta la variable de abajo y pega tu configuración de Firebase Console.
+        // Si no lo haces, intentará usar la configuración automática del entorno.
+        
+        // const EXTERNAL_CONFIG = {
+        //   apiKey: "TU_API_KEY",
+        //   authDomain: "TU_PROYECTO.firebaseapp.com",
+        //   projectId: "TU_PROYECTO",
+        //   storageBucket: "TU_PROYECTO.appspot.com",
+        //   messagingSenderId: "...",
+        //   appId: "..."
+        // };
+        const EXTERNAL_CONFIG = null; // Mantener null si usas este entorno de prueba
+
+        let currentTeamSlot = "SHOELACE-OFFICIAL-CLUB"; // Valor por defecto
+
+        window.showToast = function(msg, type='info') { 
+            const c = document.getElementById('toast-container'); 
+            const d = document.createElement('div'); 
+            d.className = `p-4 rounded-xl border border-white/10 text-xs font-bold uppercase tracking-widest shadow-2xl backdrop-blur-md animate-fade-in ${type==='success'?'bg-emerald-500/20 text-emerald-400':'bg-dark-card text-white'}`; 
+            d.innerText = msg; 
+            c.appendChild(d); 
+            setTimeout(()=>d.remove(), 4000); 
+        };
+
+        window.updateDataCounter = function() { 
+            const count = (State.roster?.length||0) + (State.attendance?.length||0) + (State.phys_planning?.length||0); 
+            const mgmtEl = document.getElementById('mgmt-counter');
+            if(mgmtEl) mgmtEl.innerText = `${State.roster?.length || 0} Atletas`;
+
+            const physCount = (State.phys_planning?.length||0);
+            const physEl = document.getElementById('phys-counter');
+            if(physEl) physEl.innerText = `${physCount} Sesiones`;
+
+            const perfCount = (Object.keys(State.perf_data || {}).length || 0);
+            const perfEl = document.getElementById('perf-counter');
+            if(perfEl) perfEl.innerText = `${perfCount} Perfiles`;
+        };
+
+        window.updateSyncStatus = function(status) {
+            const led = document.getElementById('cloud-led');
+            const txt = document.getElementById('cloud-status-text');
+            if(!led || !txt) return;
+            
+            if (status === 'online') { 
+                isOnline = true; 
+                led.className = "w-2 h-2 rounded-full bg-neon-teal shadow-[0_0_10px_#1de9b6]"; 
+                txt.innerText = "CONECTADO"; 
+                txt.className = "text-[10px] uppercase font-bold tracking-widest text-neon-teal"; 
+                window.processQueue(); 
+            } else if (status === 'saving') { 
+                led.className = "w-2 h-2 rounded-full bg-yellow-500 animate-pulse"; 
+                txt.innerText = "GUARDANDO..."; 
+                txt.className = "text-[10px] uppercase font-bold tracking-widest text-yellow-500"; 
+            } else { 
+                isOnline = false; 
+                led.className = "w-2 h-2 rounded-full bg-red-500"; 
+                txt.innerText = "OFFLINE"; 
+                txt.className = "text-[10px] uppercase font-bold tracking-widest text-red-500"; 
+            }
+        };
+
+        let db_instance = null, auth_instance = null;
+        let dataQueue = [];
+        let isOnline = false;
+        let unsubscribeListeners = []; 
+        
+        const State = { roster: [], attendance: [], phys_planning: [], phys_injuries: [], tact_data: [], perf_data: {} };
+        
+        // --- 1. LOCAL DATA (CACHE & AUTO-LOGIN) ---
+        window.loadLocal = function() {
+            // Check for auto-login
+            const savedId = localStorage.getItem('shoelace_last_login_id');
+            if (savedId && document.getElementById('landing-page') && !document.getElementById('landing-page').classList.contains('hidden-landing')) {
+                // If we are at landing page and have a saved ID, auto-fill and enter
+                document.getElementById('login-id').value = savedId;
+                // Optional delay to show branding or immediate entry
+                window.enterApp(true); // true = auto
+                return;
+            }
+
+            const suffix = '_' + currentTeamSlot;
+            ['roster','attendance','phys_planning','phys_injuries','tact_data','perf_data'].forEach(col => {
+                let raw = localStorage.getItem('shoelace_' + col + suffix);
+                State[col] = (col === 'perf_data') ? {} : []; 
+                if (raw) { try { State[col] = JSON.parse(raw); } catch(e) {} }
+            });
+            window.updateDataCounter();
+        };
+
+        // --- 2. LOGIN FLOW ---
+        window.enterApp = function(isAuto = false) {
+            const input = document.getElementById('login-id');
+            let val = input.value.trim().toUpperCase();
+            
+            // If auto-login, use saved value even if input is empty (safety)
+            if (isAuto && !val) {
+                 val = localStorage.getItem('shoelace_last_login_id');
+            }
+
+            if(!val) return window.showAlert("Error", "Introduce un ID válido");
+            
+            currentTeamSlot = val; // Set the global ID
+            localStorage.setItem('shoelace_last_login_id', currentTeamSlot); // SAVE FOR NEXT TIME
+            
+            // Update UI
+            document.getElementById('active-id-display').innerText = `ID: ${currentTeamSlot}`;
+            document.getElementById('landing-page').classList.add('hidden-landing');
+            document.getElementById('module-hub').classList.add('active');
+            
+            // Re-init data flow for this specific ID
+            // Load cache for this ID (if we skipped loadLocal earlier)
+            const suffix = '_' + currentTeamSlot;
+            ['roster','attendance','phys_planning','phys_injuries','tact_data','perf_data'].forEach(col => {
+                let raw = localStorage.getItem('shoelace_' + col + suffix);
+                State[col] = (col === 'perf_data') ? {} : []; 
+                if (raw) { try { State[col] = JSON.parse(raw); } catch(e) {} }
+            });
+            window.updateDataCounter();
+
+            window.initCloudConnection(); // Start listening to this ID's cloud data
+            
+            if(!isAuto) window.showToast(`Bienvenido al Club: ${currentTeamSlot}`, "success");
+        };
+
+        window.logout = function() {
+            localStorage.removeItem('shoelace_last_login_id');
+            location.reload();
+        };
+
+        // --- 3. CLOUD CORE (CROSS-DEVICE LOGIC) ---
+        window.initCloudConnection = async function() {
+            // Unsubscribe previous listeners if any (e.g. if ID changed)
+            if(unsubscribeListeners.length > 0) { 
+                unsubscribeListeners.forEach(u => u()); 
+                unsubscribeListeners = []; 
+            }
+
+            // Determine Config Source
+            let configObj = null;
+            if (EXTERNAL_CONFIG) {
+                configObj = EXTERNAL_CONFIG;
+            } else if (typeof __firebase_config !== 'undefined') {
+                configObj = JSON.parse(__firebase_config);
+            }
+
+            if(configObj) {
+                try { 
+                      const waitModules = () => new Promise(resolve => { if (window.fbModules) resolve(window.fbModules); else window.addEventListener('firebase-ready', () => resolve(window.fbModules)); });
+                      const { initializeApp, getFirestore, doc, setDoc, onSnapshot, getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged, collection } = await waitModules();
+                      
+                      if(!db_instance) { 
+                          const app = initializeApp(configObj); 
+                          db_instance = getFirestore(app); 
+                          auth_instance = getAuth(app); 
+                          
+                          // Auth Logic for External Domains vs Internal
+                          const initAuth = async () => { 
+                              if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) { 
+                                  await signInWithCustomToken(auth_instance, __initial_auth_token); 
+                              } else { 
+                                  // Fallback for external domain: Anonymous Auth
+                                  await signInAnonymously(auth_instance); 
+                              } 
+                          }; 
+                          await initAuth(); 
+                      }
+                      
+                      onAuthStateChanged(auth_instance, (user) => {
+                         if(user) { 
+                             window.updateSyncStatus('online'); 
+                             
+                             // CRITICAL CHANGE FOR PERSISTENCE:
+                             // We use a PUBLIC data path keyed by 'currentTeamSlot'.
+                             // This allows any device with this ID to access the same data.
+                             
+                             const appId = (EXTERNAL_CONFIG) ? 'external-app' : (typeof __app_id !== 'undefined' ? __app_id : 'default-shoelace-suite');
+
+                             ['roster','attendance','phys_planning','phys_injuries','tact_data','perf_data'].forEach(col => { 
+                                  // PATH: artifacts/{appId}/public/data/{collection}/{TEAM_ID}
+                                  // This is the "Magic Path" that allows cross-device sync without user accounts
+                                  const docRef = doc(db_instance,'artifacts', appId, 'public', 'data', col, currentTeamSlot);
+                                  
+                                  const unsub = onSnapshot(docRef, (s) => { 
+                                      if(s.exists()) {
+                                         const cloudPayload = s.data();
+                                         const val = cloudPayload.items || cloudPayload; // Handle wrapper
+                                         
+                                         const cloudTs = cloudPayload._timestamp || 0;
+                                         const suffix = '_' + currentTeamSlot;
+                                         const localTs = parseInt(localStorage.getItem('shoelace_ts_' + col + suffix) || '0');
+
+                                         // Conflict Resolution: Latest timestamp wins
+                                         // 5000ms buffer to prevent loops
+                                         if (localTs > cloudTs + 5000) { 
+                                             // Local is significantly newer -> Push to Cloud
+                                             if(State[col]) window.saveData(col, State[col]); 
+                                             return; 
+                                         }
+                                         
+                                         // Cloud is newer -> Update Local
+                                         State[col] = val; 
+                                         localStorage.setItem('shoelace_' + col + suffix, JSON.stringify(val));
+                                         localStorage.setItem('shoelace_ts_' + col + suffix, cloudTs.toString());
+                                         
+                                         // Refresh active views
+                                         if(document.getElementById('app-management') && document.getElementById('app-management').classList.contains('active')) window.renderView(currentManagementView);
+                                         if(document.getElementById('app-physical') && document.getElementById('app-physical').classList.contains('active')) window.renderPhysicalView(currentPhysView);
+                                         if(document.getElementById('app-performance') && document.getElementById('app-performance').classList.contains('active')) window.updateSel();
+                                         if(document.getElementById('app-tactical') && document.getElementById('app-tactical').classList.contains('active')) window.renderTacticalLog();
+                                         
+                                         window.updateDataCounter();
+                                      } else {
+                                          // Document doesn't exist in cloud for this ID
+                                          // Check if we have local data to initialize it
+                                          const localHasData = (Array.isArray(State[col]) && State[col].length > 0) || (typeof State[col] === 'object' && Object.keys(State[col]).length > 0);
+                                          if (localHasData) {
+                                              window.saveData(col, State[col]);
+                                          }
+                                      }
+                                     }); 
+                                     unsubscribeListeners.push(unsub);
+                              });
+                              
+                              // We don't show toast on auto-sync to avoid spam
+                         } else { 
+                             window.updateSyncStatus('offline'); 
+                         }
+                      });
+                } catch(e) { console.error("Cloud init error:", e); window.updateSyncStatus('offline'); }
+            }
+        };
+
+        // --- 4. SAVE LOGIC ---
+        window.saveData = function(col, data) {
+            if(!data) return;
+            const now = Date.now();
+            State[col] = data; 
+            
+            // 1. LOCAL SAVE (Immediate fallback)
+            const suffix = '_' + currentTeamSlot;
+            try {
+                localStorage.setItem('shoelace_' + col + suffix, JSON.stringify(data));
+                localStorage.setItem('shoelace_ts_' + col + suffix, now.toString());
+            } catch(e) { console.error("Local Save Error", e); }
+            
+            window.updateDataCounter();
+            
+            // 2. CLOUD SAVE (Queue)
+            dataQueue.push({col, data: { items: data, _timestamp: now }});
+            window.processQueue();
+        }
+        
+        window.processQueue = async function() {
+            if (!isOnline || dataQueue.length === 0 || !db_instance || !auth_instance?.currentUser) return;
+            window.updateSyncStatus('saving');
+            const batch = [...dataQueue]; 
+            dataQueue = []; 
+            const uniqueWrites = {}; 
+            // Deduplicate: only write last state per collection
+            batch.forEach(item => uniqueWrites[item.col] = item.data);
+            
+            try {
+                const { doc, setDoc } = window.fbModules;
+                const appId = (EXTERNAL_CONFIG) ? 'external-app' : (typeof __app_id !== 'undefined' ? __app_id : 'default-shoelace-suite');
+                
+                const promises = Object.keys(uniqueWrites).map(col => { 
+                    // SAVE TO PUBLIC SHARED PATH using currentTeamSlot
+                    return setDoc(doc(db_instance, 'artifacts', appId, 'public', 'data', col, currentTeamSlot), uniqueWrites[col]); 
+                });
+                await Promise.all(promises); 
+                window.updateSyncStatus('online'); 
+            } catch (e) { 
+                console.error("Sync Failed", e); 
+                dataQueue = [...batch, ...dataQueue]; // Re-queue on fail
+                window.updateSyncStatus('offline'); 
+            }
+        }
+        
+        window.forceCloudSync = function() { 
+            const now = Date.now(); 
+            ['roster','attendance','phys_planning','phys_injuries','tact_data','perf_data'].forEach(col => { 
+                if (State[col]) dataQueue.push({col: col, data: { items: State[col], _timestamp: now }}); 
+            }); 
+            window.processQueue(); 
+        };
+
+        // --- APP UI LOGIC ---
+        
+        // Modal & Alerts
+        window.closeModal = function() { const el = document.getElementById('custom-modal'); const p = document.getElementById('custom-modal-panel'); if (!el || !p) return; el.classList.remove('opacity-100'); p.classList.remove('scale-100'); p.classList.add('scale-95'); setTimeout(() => el.classList.add('hidden'), 300); };
+        window.openModal = function(title, msg, type = 'confirm', onYes, onNo) { const el = document.getElementById('custom-modal'); const p = document.getElementById('custom-modal-panel'); document.getElementById('modal-title').innerText = title; document.getElementById('modal-msg').innerText = msg; const act = document.getElementById('modal-actions'); const icn = document.getElementById('modal-icon'); icn.innerHTML = type === 'alert' ? '<span class="text-3xl">ℹ️</span>' : '<span class="text-3xl">⚠️</span>'; if (type === 'alert') { act.innerHTML = `<button onclick="window.closeModal()" class="px-6 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold uppercase tracking-widest transition w-full">Entendido</button>`; } else { window._modalYes = () => { if(onYes) onYes(); window.closeModal(); }; window._modalNo = () => { if(onNo) onNo(); window.closeModal(); }; act.innerHTML = `<button onclick="window._modalNo()" class="px-6 py-2 rounded-xl border border-white/10 text-gray-400 hover:text-white text-xs font-bold uppercase tracking-widest transition">Cancelar</button><button onclick="window._modalYes()" class="px-6 py-2 rounded-xl bg-neon-teal text-black hover:bg-white text-xs font-bold uppercase tracking-widest transition shadow-[0_0_15px_rgba(29,233,182,0.3)]">Confirmar</button>`; } el.classList.remove('hidden'); setTimeout(() => { el.classList.add('opacity-100'); p.classList.remove('scale-95'); p.classList.add('scale-100'); }, 10); };
+        window.showAlert = (t, m) => window.openModal(t, m, 'alert');
+        window.showConfirm = (t, m, y, n) => window.openModal(t, m, 'confirm', y, n);
+        
+        let attDate = new Date(), dashDate = new Date(), currentPhysView = 'cad_juv', currentPhysDate = new Date(), unlocked = { public: true }, pendingModule = null, showInactive = false;
+        
+        window.selectHubModule = function(m) { 
+            const hub = document.getElementById('module-hub');
+            if(hub) hub.classList.remove('active'); 
+            setTimeout(() => { 
+                const nav = document.getElementById('main-nav');
+                if(nav) nav.style.display = 'flex'; 
+                window.switchModule(m); 
+            }, 300); 
+        }
+        window.backToHub = function() { 
+            const nav = document.getElementById('main-nav');
+            if(nav) nav.style.display = 'none'; 
+            document.querySelectorAll('.app-section').forEach(a => a.classList.remove('active')); document.getElementById('lock-screen').classList.add('hidden'); document.getElementById('module-hub').classList.add('active'); 
+        }
+        window.switchModule = function(m) { document.querySelectorAll('.app-section').forEach(a => a.classList.remove('active')); document.querySelectorAll('.switcher-btn').forEach(b => b.classList.remove('active')); const btn = document.getElementById(m==='public'?'switch-public':(m==='performance'?'switch-perf':(m==='physical'?'switch-phys':(m==='tactical'?'switch-tact':'switch-mgmt')))); if(btn) btn.classList.add('active'); if (unlocked[m] || m === 'public') { 
+            const section = document.getElementById('app-'+m);
+            if(section) section.classList.add('active');
+            const lock = document.getElementById('lock-screen');
+            if(lock) lock.classList.add('hidden');
+            if(m==='management') window.renderView('dashboard'); 
+            if(m==='physical') window.renderPhysicalView(currentPhysView); 
+            if(m==='tactical') window.renderTacticalLog(); 
+            if(m==='performance') window.updateSel(); 
+        } else { 
+            const lock = document.getElementById('lock-screen');
+            if(lock) lock.classList.remove('hidden'); 
+            pendingModule = m; 
+            const lockMsg = document.getElementById('lock-message');
+            if(lockMsg) lockMsg.innerText = m.toUpperCase(); 
+            setTimeout(() => { const pass = document.getElementById('mgmt-pass-input'); if(pass) pass.focus(); }, 100); 
+        } }
+        window.unlockSystem = function() { const input = document.getElementById('mgmt-pass-input'); if(input.value === 'admin' || input.value === 'shoelace') { if(pendingModule){ unlocked[pendingModule]=true; window.switchModule(pendingModule); } input.value=''; } else { if(input) { input.style.borderColor = '#ef4444'; input.value=''; setTimeout(()=>input.style.borderColor='',1000); } } }
+        window.switchTab = function(tab) { document.querySelectorAll('.tab-content').forEach(e=>e.classList.add('hidden')); document.getElementById(tab).classList.remove('hidden'); document.querySelectorAll('#app-performance .nav-pill').forEach(e=>e.classList.remove('active')); document.getElementById('btn-'+tab).classList.add('active'); if(tab === 'h2h') { setTimeout(window.loadH2H, 100); window.updateSel(); } }
+        let currentManagementView = 'dashboard';
+        function getDayIndex(d) { const dn = d.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""); if(dn.includes('dom')||dn.includes('sun')) return 0; if(dn.includes('lun')||dn.includes('mon')) return 1; if(dn.includes('mar')||dn.includes('tue')) return 2; if(dn.includes('mie')||dn.includes('wed')) return 3; if(dn.includes('jue')||dn.includes('thu')) return 4; if(dn.includes('vie')||dn.includes('fri')) return 5; if(dn.includes('sab')||dn.includes('sat')) return 6; return -1; }
+        
+        window.renderView = function(view) { 
+            currentManagementView = view; 
+            const c = document.getElementById('content-container'); 
+            document.querySelectorAll('#app-management .nav-pill').forEach(b=>b.classList.remove('active','text-neon-teal','bg-neon-teal/10')); 
+            document.getElementById('nav-'+view).classList.add('active','text-neon-teal','bg-neon-teal/10'); 
+            const roster = State.roster || [];
+            
+            if(view==='attendance') { 
+                const dStr = attDate.toISOString().slice(0,10); 
+                const currentDayIdx = attDate.getDay(); 
+                const list = roster.filter(p=>p.status=='Active').filter(p => p.days.some(dString => getDayIndex(dString) === currentDayIdx)).sort((a,b)=>a.name.localeCompare(b.name));
+                let h = list.map(p => { const st = (State.attendance.find(a=>a.date==dStr && a.playerId==p.id)||{}).status || '-'; let pClass = st==='P'?'active-p':''; let aClass = st==='A'?'active-a':''; return `<tr class="border-b border-white/5 hover:bg-white/5 transition"><td class="font-medium text-white py-3">${p.name} <span class="text-[10px] text-gray-500 block">${p.group}</span></td><td class="text-right"><div class="flex justify-end gap-2"><button onclick="toggleAttendance('${p.id}','P')" class="att-btn ${pClass}">P</button><button onclick="toggleAttendance('${p.id}','A')" class="att-btn ${aClass}">A</button></div></td></tr>`; }).join('') || '<tr><td colspan="2" class="text-center py-10 text-gray-500 text-sm">Sin sesiones hoy.</td></tr>';
+                c.innerHTML = `<div class="flex justify-between items-center mb-6"><h2 class="text-xl font-bold text-white hidden sm:block">Registro</h2><div class="flex items-center gap-4 bg-dark-card border border-white/10 rounded-full px-4 py-2 mx-auto sm:mx-0"><button onclick="window.changeDate(-1)" class="text-gray-400 hover:text-white">◀</button><span class="text-xs font-bold text-neon-teal uppercase tracking-widest">${attDate.toLocaleDateString()}</span><button onclick="window.changeDate(1)" class="text-gray-400 hover:text-white">▶</button></div></div><div class="shoelace-card p-0 overflow-hidden rounded-2xl"><table class="glass-table"><thead><tr><th>Atleta</th><th class="text-right">Asistencia</th></tr></thead><tbody>${h}</tbody></table></div>`; 
+            } else if (view==='dashboard') { 
+                const dStr = dashDate.toISOString().slice(0,10); const currentDayIdx = dashDate.getDay(); const kidsToday = roster.filter(p=>p.status=='Active').filter(p => p.days.some(dString => getDayIndex(dString) === currentDayIdx)).sort((a,b)=>a.name.localeCompare(b.name)); const totalScheduled = kidsToday.length; const todaysRecords = State.attendance.filter(r => r.date === dStr); const presentCount = todaysRecords.filter(r => r.status === 'P').length; const absentCount = todaysRecords.filter(r => r.status === 'A').length; const percentage = totalScheduled > 0 ? Math.round((presentCount / totalScheduled) * 100) : 0;
+                let kidList = kidsToday.length ? kidsToday.map(k => { const status = (todaysRecords.find(r => r.playerId === k.id) || {}).status || 'Pendiente'; let color = status==='P'?'text-green-400':(status==='A'?'text-red-400':'text-gray-500'); return `<div class="flex justify-between py-2 border-b border-white/5 text-sm"><span class="text-gray-300">${k.name}</span><span class="font-bold ${color}">${status}</span></div>`; }).join('') : '<div class="text-center py-4 text-gray-500 text-xs">Sin sesiones.</div>';
+                c.innerHTML = `<div class="flex justify-between items-center mb-8 bg-dark-card p-4 rounded-2xl border border-white/10"><button onclick="window.changeDashDate(-1)" class="w-10 h-10 flex items-center justify-center rounded-full bg-white/5 hover:bg-white/10 text-white transition">◀</button><div class="text-center"><h2 class="text-xl font-black text-neon-teal uppercase tracking-widest">${dashDate.toLocaleDateString('es-ES', {weekday:'long'})}</h2><p class="text-xs text-gray-500 font-bold uppercase tracking-widest">${dashDate.toLocaleDateString()}</p></div><button onclick="window.changeDashDate(1)" class="w-10 h-10 flex items-center justify-center rounded-full bg-white/5 hover:bg-white/10 text-white transition">▶</button></div><div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8"><div class="bg-dark-card p-4 rounded-xl border border-white/5"><div><div class="text-[10px] text-gray-500 font-bold uppercase tracking-wider mb-1">Citados</div><div class="text-2xl font-black text-white">${totalScheduled}</div></div></div><div class="bg-dark-card p-4 rounded-xl border border-white/5"><div><div class="text-[10px] text-gray-500 font-bold uppercase tracking-wider mb-1">Asistencia %</div><div class="text-2xl font-black text-neon-teal">${percentage}%</div></div></div><div class="bg-dark-card p-4 rounded-xl border border-white/5"><div><div class="text-[10px] text-gray-500 font-bold uppercase tracking-wider mb-1">Presentes</div><div class="text-2xl font-black text-green-400">${presentCount}</div></div></div><div class="bg-dark-card p-4 rounded-xl border border-white/5"><div><div class="text-[10px] text-gray-500 font-bold uppercase tracking-wider mb-1">Ausencias</div><div class="text-2xl font-black text-red-400">${absentCount}</div></div></div></div><div class="shoelace-card p-6 rounded-2xl"><h3 class="text-sm font-bold text-white uppercase mb-4 tracking-widest border-b border-white/10 pb-2">Agenda</h3><div class="max-h-96 overflow-y-auto pr-2 custom-scrollbar">${kidList}</div></div>`; 
+            } else if(view==='athletes') { 
+                const filteredRoster = roster.filter(p => showInactive ? true : p.status === 'Active').sort((a,b)=>a.name.localeCompare(b.name));
+                c.innerHTML = `<div class="shoelace-card p-6"><div class="flex justify-between items-center mb-4"><div class="flex items-center gap-4"><h3>Directorio</h3><button onclick="window.toggleShowInactive()" class="text-xs uppercase font-bold tracking-wider px-3 py-1 rounded-full border ${showInactive ? 'bg-neon-teal text-black border-neon-teal' : 'text-gray-500 border-gray-700 hover:border-white'} transition">${showInactive ? 'Ocultar Inactivos' : 'Ver Bajas'}</button></div><button onclick="window.forceCloudSync()" class="bg-neon-teal text-black p-2 rounded-lg hover:bg-white transition" title="Forzar Guardado">💾 Guardar</button></div><div class="h-96 overflow-y-auto"><table>${filteredRoster.map(p=> { const editBtn = `<button onclick="window.openEditPlayer('${p.id}')" class="bg-blue-500/20 text-blue-400 hover:bg-blue-500 hover:text-white w-8 h-8 flex items-center justify-center rounded-lg transition mr-2" title="Editar">✏️</button>`; const actions = p.status === 'Active' ? `<button onclick="window.togglePlayerStatus('${p.id}')" class="bg-yellow-500/20 text-yellow-500 hover:bg-yellow-500 hover:text-black w-8 h-8 flex items-center justify-center rounded-lg transition" title="Dar de Baja">📉</button>` : `<div class="flex gap-2"><button onclick="window.togglePlayerStatus('${p.id}')" class="bg-green-500/20 text-green-500 hover:bg-green-500 hover:text-black w-8 h-8 flex items-center justify-center rounded-lg transition" title="Reactivar">♻️</button><button onclick="window.deletePlayerPermanent('${p.id}')" class="bg-red-500/20 text-red-500 hover:bg-red-500 hover:text-white w-8 h-8 flex items-center justify-center rounded-lg transition" title="Eliminar Definitivamente">🗑️</button></div>`; return `<tr class="${p.status === 'Inactive' ? 'opacity-50 grayscale' : ''}"><td>${p.name} <span class="text-[10px] text-gray-500 ml-2">(${p.days.join(', ')})</span></td><td>${p.group}</td><td class="text-right flex justify-end gap-2 items-center"><button onclick="window.showPlayerHistory('${p.id}')" class="text-xl mr-2">📜</button>${editBtn}${actions}</td></tr>`; }).join('')}</table></div></div>`; 
+            } else { 
+                // CONFIG VIEW
+                c.innerHTML = `
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div class="shoelace-card p-6 border border-neon-teal/30">
+                        <h3 class="text-neon-teal font-bold mb-4 uppercase">Estado de Conexión</h3>
+                        <p class="text-xs text-gray-400 mb-4">Estás conectado con el ID: <strong class="text-white text-lg">${currentTeamSlot}</strong></p>
+                        <button onclick="window.forceCloudSync()" class="w-full bg-neon-teal text-black px-6 py-2 rounded-lg font-bold uppercase text-xs hover:bg-white transition mb-2">🔄 Forzar Sincronización</button>
+                        <p class="text-[9px] text-gray-500 mt-2">Los datos se guardan en la nube pública segura bajo tu ID.</p>
+                    </div>
+                    <div class="shoelace-card p-6 border border-white/20">
+                        <h3 class="text-white font-bold mb-4 uppercase">Gestión de Datos (Manual)</h3>
+                        <div class="flex flex-col gap-2">
+                            <button onclick="window.downloadGlobalBackup()" class="w-full bg-blue-500/20 hover:bg-blue-500 text-blue-300 hover:text-white border border-blue-500/50 py-3 rounded-xl font-bold uppercase text-xs transition flex items-center justify-center gap-2">
+                                💾 Descargar Copia de Seguridad (JSON)
+                            </button>
+                            <div class="relative">
+                                <button onclick="document.getElementById('config-restore-input').click()" class="w-full bg-white/5 hover:bg-white/10 text-gray-300 border border-white/10 py-3 rounded-xl font-bold uppercase text-xs transition flex items-center justify-center gap-2">
+                                    📂 Restaurar desde Archivo
+                                </button>
+                                <input type="file" id="config-restore-input" class="hidden" accept=".json" onchange="window.uploadBackupFile(this)">
+                            </div>
+                        </div>
+                        <p class="text-[9px] text-gray-500 mt-4 text-center">Usa esta opción si cambias de navegador o dispositivo sin usar la Nube.</p>
+                    </div>
+                    <div class="shoelace-card p-6">
+                        <h3>Alta Masiva</h3>
+                        <textarea id="mass-upload-area" class="data-input h-32" placeholder="Pegar desde Excel: Nombre | Grupo"></textarea>
+                        <button onclick="window.processMassUpload()" class="w-full mt-4 bg-neon-teal text-dark-bg font-bold py-2 rounded-xl">Procesar Datos</button>
+                    </div>
+                </div>`; 
+            }
+        };
+
+        window.openEditPlayer = function(id) {
+            const p = State.roster.find(x => String(x.id) === String(id));
+            if(!p) return;
+            
+            document.getElementById('edit-player-id').value = id;
+            document.getElementById('edit-player-name').value = p.name;
+            document.getElementById('edit-player-group').value = p.group;
+            
+            const days = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
+            const container = document.getElementById('edit-player-days-container');
+            container.innerHTML = days.map(d => {
+                const checked = p.days.includes(d) ? 'checked' : '';
+                return `<label class="flex items-center gap-2 text-xs text-gray-300 cursor-pointer p-2 bg-black/20 rounded hover:bg-white/5"><input type="checkbox" value="${d}" ${checked} class="accent-neon-teal"> ${d}</label>`;
+            }).join('');
+            
+            document.getElementById('player-edit-modal').classList.remove('hidden');
+        };
+
+        // NEW: SAVE PLAYER EDITS
+        window.savePlayerEdits = function() {
+            const id = document.getElementById('edit-player-id').value;
+            const name = document.getElementById('edit-player-name').value;
+            const group = document.getElementById('edit-player-group').value;
+            const checkboxes = document.querySelectorAll('#edit-player-days-container input[type="checkbox"]:checked');
+            const selectedDays = Array.from(checkboxes).map(cb => cb.value);
+            
+            if(!name || !group) return window.showAlert("Error", "El nombre y el grupo son obligatorios.");
+            
+            let r = [...State.roster];
+            const idx = r.findIndex(x => String(x.id) === String(id));
+            if(idx > -1) {
+                r[idx].name = name;
+                r[idx].group = group;
+                r[idx].days = selectedDays.length > 0 ? selectedDays : ["Lunes", "Miércoles"];
+                window.saveData('roster', r); // Saves to local + cloud
+                document.getElementById('player-edit-modal').classList.add('hidden');
+                window.renderView('athletes');
+            }
+        };
+
+        // --- NEW FUNCTIONS TO FIX ERRORS ---
+        window.showPlayerHistory = function(id) {
+            window.selectHubModule('performance');
+            setTimeout(() => {
+                const sel = document.getElementById('player-select-individual');
+                if(sel) {
+                    sel.value = id;
+                    window.updateHistorySelector(id);
+                }
+            }, 500); // Give time for module switch
+        };
+
+        window.togglePlayerStatus = function(id) {
+            const r = [...State.roster];
+            const idx = r.findIndex(x => String(x.id) === String(id));
+            if(idx > -1) {
+                r[idx].status = r[idx].status === 'Active' ? 'Inactive' : 'Active';
+                window.saveData('roster', r);
+                window.renderView('athletes');
+            }
+        };
+
+        window.deletePlayerPermanent = function(id) {
+            window.showConfirm("Eliminar Definitivamente", "¿Estás seguro? Esta acción no se puede deshacer.", () => {
+                const r = State.roster.filter(x => String(x.id) !== String(id));
+                window.saveData('roster', r);
+                window.renderView('athletes');
+            });
+        };
+
+        window.toggleShowInactive = function() { showInactive = !showInactive; window.renderView('athletes'); }
+        window.processMassUpload = function() { const txt = document.getElementById('mass-upload-area').value; if(!txt) return window.showAlert("Campo Vacío", "Por favor, introduce los datos."); let roster = [...State.roster], added = 0; const dayRegex = /(lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo|lun|mar|mie|jue|vie|sab|dom)/gi; txt.split('\n').forEach(l=>{ const p = l.split(/[\t;,]/); if(p.length>=1) { const name = p[0].trim(); if(name && !roster.some(x=>x.name.toLowerCase()===name.toLowerCase())) { let ds=[]; let matches = l.match(dayRegex) || []; matches.forEach(m => { const idx = getDayIndex(m); const std = ["Domingo","Lunes","Martes","Miércoles","Jueves","Viernes","Sábado"]; if(idx!==-1 && !ds.includes(std[idx])) ds.push(std[idx]); }); if(ds.length===0) ds=["Lunes","Miércoles"]; roster.push({id:Date.now()+Math.random().toString(), name:name, group:p[1]?p[1].trim():"General", days:ds, status:'Active'}); added++; } } }); roster.sort((a,b)=>a.name.localeCompare(b.name)); window.saveData('roster', roster); window.showAlert("Carga Completada", `Se han añadido ${added} jugadores.`); window.renderView('athletes'); }
+        window.toggleAttendance = function(pid, st) { let log = [...State.attendance]; const d = attDate.toISOString().slice(0,10); const idx = log.findIndex(l => l.date === d && l.playerId === pid); if (idx > -1) { if (log[idx].status === st) log.splice(idx, 1); else log[idx].status = st; } else { log.push({date: d, playerId: pid, status: st}); } window.saveData('attendance', log); window.renderView('attendance'); };
+        window.changeDate = function(o) { attDate.setDate(attDate.getDate()+o); window.renderView('attendance'); }
+        window.changeDashDate = function(o) { dashDate.setDate(dashDate.getDate()+o); window.renderView('dashboard'); }
+        function getMonday(d) { d = new Date(d); var day = d.getDay(), diff = d.getDate() - day + (day == 0 ? -6 : 1); return new Date(d.setDate(diff)); }
+        window.changePhysWeek = function(o) { currentPhysDate.setDate(currentPhysDate.getDate()+(o*7)); window.renderPhysicalView(currentPhysView); }
+        window.openPhysicalModal = function(t,d) { if(t=='session') { document.getElementById('phys-sess-date').value=d||new Date().toISOString().slice(0,10); document.getElementById('phys-session-modal').classList.remove('hidden'); } else { document.getElementById('phys-inj-date').value=new Date().toISOString().slice(0,10); document.getElementById('phys-injury-modal').classList.remove('hidden'); } };
+        window.savePhysicalSession = function() { const d=document.getElementById('phys-sess-date').value, c=document.getElementById('phys-sess-cat').value, txt=document.getElementById('phys-sess-content').value; if(!d || !txt) return; const p = [...State.phys_planning]; p.push({id:Date.now(), date:d, category:c, content:txt, vol:document.getElementById('phys-sess-vol').value, rpe:document.getElementById('phys-sess-rpe').value}); window.saveData('phys_planning', p); document.getElementById('phys-session-modal').classList.add('hidden'); window.renderPhysicalView(c); }
+        window.deletePhysSession = function(id) { window.showConfirm("Eliminar Sesión", "¿Seguro?", () => { window.saveData('phys_planning', State.phys_planning.filter(x=>x.id!=id)); window.renderPhysicalView(currentPhysView); }); }
+        window.saveInjuryLog = function() { const p = [...State.phys_injuries]; p.push({id:Date.now(), date:document.getElementById('phys-inj-date').value, player:document.getElementById('phys-inj-player').value, type:document.getElementById('phys-inj-type').value, work:document.getElementById('phys-inj-work').value}); window.saveData('phys_injuries', p); document.getElementById('phys-injury-modal').classList.add('hidden'); window.renderPhysicalView('readapt'); }
+        window.deleteInjuryLog = function(id) { window.showConfirm("Eliminar Reporte", "¿Eliminar registro?", () => { window.saveData('phys_injuries', State.phys_injuries.filter(x=>x.id!=id)); window.renderPhysicalView('readapt'); }); }
+        
+        window.renderPhysicalView = function(cat) { currentPhysView = cat; const c = document.getElementById('physical-container'); if(!c) return; document.querySelectorAll('#app-physical nav button').forEach(b=>b.classList.remove('active')); const btn = document.getElementById('btn-phy-'+(cat=='cad_juv'?'cad':(cat=='ben_ale'?'ben':cat.substring(0,3)))); if(btn) btn.classList.add('active'); if(cat=='readapt') { c.innerHTML = State.phys_injuries.map(i=>`<div class="shoelace-card p-4 mb-2 border-l-4 border-red-500 relative group"><button onclick="window.deleteInjuryLog(${i.id})" class="absolute top-2 right-2 text-red-500 opacity-0 group-hover:opacity-100 font-bold cursor-pointer">X</button><h4>${i.player}</h4><p class="text-xs">${i.type}</p></div>`).join('') || 'Sin datos'; } else { const mon = getMonday(currentPhysDate); let h = `<div class="bg-white/5 p-4 mb-4 flex justify-between"><button onclick="window.changePhysWeek(-1)">◀</button><span>Semana ${mon.toLocaleDateString()}</span><button onclick="window.changePhysWeek(1)">▶</button></div><div class="grid grid-cols-2 md:grid-cols-6 gap-2 md:gap-4">`; const days = ['Lunes','Martes','Miércoles','Jueves','Viernes','Sábado']; for(let i=0; i<6; i++) { let d = new Date(mon); d.setDate(mon.getDate()+i); const ds = d.toISOString().slice(0,10); const s = State.phys_planning.filter(x=>x.category==cat && x.date==ds); let content = s.map(sess => { const list = sess.content.split('\n').filter(l=>l.trim()).map(l=>`<li class="flex items-start"><span class="mr-1">•</span>${l}</li>`).join(''); return `<div class="bg-white/5 p-2 rounded mb-1 text-xs relative group" onclick="event.stopPropagation()"><button onclick="window.deletePhysSession(${sess.id})" class="absolute -top-2 -right-2 bg-red-500 text-white rounded-full w-5 h-5 flex items-center justify-center text-[10px] shadow-md cursor-pointer z-50">✕</button><ul class="text-[10px] text-gray-300 space-y-1 mb-1">${list}</ul><div class="flex gap-2 text-[9px] font-bold"><span class="text-neon-teal">RPE ${sess.rpe}</span><span class="text-blue-400">${sess.vol} SER</span></div></div>`; }).join(''); if(!content) content = `<div class="text-center opacity-20 cursor-pointer text-2xl border-2 border-dashed border-white/10 rounded py-4 hover:border-white/30 hover:opacity-50 transition" onclick="window.openPhysicalModal('session','${ds}')">+</div>`; h += `<div class="flex flex-col h-full"><h4 class="text-xs font-bold text-neon-teal mb-2 border-b border-white/10 pb-1">${days[i]} ${d.getDate()}</h4><div class="flex-1 space-y-2">${content}</div></div>`; } h += '</div>'; c.innerHTML = h; } }
+        window.saveTacticalData = async function() { 
+            const concept = document.getElementById('tact-concept').value; 
+            const phase = document.getElementById('tact-phase').value; 
+            const date = document.getElementById('tact-date').value; 
+            const desc = document.getElementById('tact-desc').value; 
+            const urlInput = document.getElementById('tact-url').value; 
+            const fileInput = document.getElementById('tact-file-upload'); 
+            
+            if(!concept || !date) return window.showAlert("Faltan datos", "El título y la fecha son obligatorios."); 
+            
+            let finalUrl = urlInput; 
+            let fileType = 'url'; 
+            
+            if(fileInput.files.length > 0) { 
+                const file = fileInput.files[0]; 
+                if(file.size > 1024 * 1024) { return window.showAlert("Archivo muy grande", "El límite es 1MB. Por favor, usa una URL para archivos grandes."); } 
+                try { 
+                    finalUrl = await new Promise((resolve, reject) => { 
+                        const reader = new FileReader(); 
+                        reader.onload = () => resolve(reader.result); 
+                        reader.onerror = reject; 
+                        reader.readAsDataURL(file); 
+                    }); 
+                    fileType = file.type.includes('pdf') ? 'pdf' : 'image'; 
+                } catch(e) { return window.showAlert("Error", "No se pudo leer el archivo."); } 
+            } else if (urlInput.endsWith('.pdf')) { fileType = 'pdf'; } 
+            
+            const t = [...State.tact_data]; 
+            t.push({ id: Date.now(), concept, phase, date, desc, url: finalUrl, type: fileType }); 
+            window.saveData('tact_data', t); 
+            document.getElementById('tact-data-entry').classList.add('hidden'); 
+            document.getElementById('tact-concept').value = ''; 
+            document.getElementById('tact-desc').value = ''; 
+            document.getElementById('tact-url').value = ''; 
+            document.getElementById('tact-file-upload').value = ''; 
+            window.renderTacticalLog(); 
+        }
+        
+        window.renderTacticalLog = function(f='all') { 
+            const el = document.getElementById('tact-log-container'); 
+            if(el) { 
+                const d = f==='all'?State.tact_data:State.tact_data.filter(x=>x.phase===f); 
+                el.innerHTML = d.map(i => { 
+                    let media = ''; 
+                    if(i.url) { 
+                        if (i.type === 'pdf' || (typeof i.url === 'string' && i.url.includes('application/pdf'))) { 
+                            media = `<div class="mt-2 h-32 rounded-lg bg-red-500/10 border border-red-500/30 flex flex-col items-center justify-center text-red-400"><span class="text-3xl">📄</span><span class="text-[10px] font-bold uppercase mt-2">Documento PDF</span></div>`; 
+                        } else if(i.url.includes('youtube') || i.url.includes('youtu.be')) { 
+                            media = `<a href="${i.url}" target="_blank" class="block mt-2 text-neon-red text-xs font-bold hover:underline">▶ Ver Video</a>`; 
+                        } else { 
+                            media = `<img src="${i.url}" class="mt-2 rounded-lg w-full h-32 object-cover border border-white/10" onerror="this.src='https://placehold.co/400x200?text=Error+Imagen'">`; 
+                        } 
+                    } 
+                    return `<div class="shoelace-card p-4 flex flex-col justify-between cursor-pointer hover:border-purple-500/50 transition-all group" onclick="window.openTacticalDetail('${i.id}')"><div><div class="flex justify-between items-start"><h4>${i.concept}</h4><span class="text-[9px] bg-white/10 px-2 py-0.5 rounded text-gray-400">${i.phase}</span></div><p class="text-xs text-gray-500 mb-2">${i.date}</p><p class="text-xs text-gray-300 line-clamp-3">${i.desc}</p>${media}</div></div>`; 
+                }).join(''); 
+                
+                const emptyMsg = document.getElementById('tact-empty-msg'); 
+                if(emptyMsg) emptyMsg.style.display = d.length ? 'none' : 'block'; 
+            } 
+        }
+
+        // --- PDF BLOB CONVERTER HELPER ---
+        // Converts base64 string back to a Blob object for reliable local display
+        function base64ToBlob(base64, mime) {
+            try {
+                // If it already has the data: prefix, strip it
+                const parts = base64.split(',');
+                const raw = parts.length > 1 ? atob(parts[1]) : atob(base64);
+                const rawLength = raw.length;
+                const uInt8Array = new Uint8Array(rawLength);
+                for (let i = 0; i < rawLength; ++i) {
+                    uInt8Array[i] = raw.charCodeAt(i);
+                }
+                return new Blob([uInt8Array], {type: mime});
+            } catch(e) {
+                console.error("PDF conversion error", e);
+                return null;
+            }
+        }
+
+        window.openTacticalDetail = function(id) { 
+            const item = State.tact_data.find(x => String(x.id) === String(id)); 
+            if (!item) return; 
+            
+            document.getElementById('tact-modal-title').innerText = item.concept; 
+            document.getElementById('tact-modal-phase').innerText = item.phase; 
+            document.getElementById('tact-modal-date').innerText = item.date; 
+            document.getElementById('tact-modal-desc').innerText = item.desc; 
+            
+            const mediaContainer = document.getElementById('tact-modal-media'); 
+            mediaContainer.innerHTML = ''; 
+            mediaContainer.classList.add('hidden'); 
+            
+            if (item.url) { 
+                mediaContainer.classList.remove('hidden'); 
+                
+                // PDF HANDLING - NOW WITH BLOB CONVERSION
+                if (item.type === 'pdf' || (typeof item.url === 'string' && item.url.includes('application/pdf')) || item.url.toLowerCase().endsWith('.pdf')) {
+                    
+                    let displayUrl = item.url;
+                    let isBlob = false;
+                    
+                    // If it's a base64 string, convert to blob url for better browser handling
+                    if (item.url.startsWith('data:')) {
+                        const blob = base64ToBlob(item.url, 'application/pdf');
+                        if(blob) {
+                            displayUrl = URL.createObjectURL(blob);
+                            isBlob = true;
+                        }
+                    }
+
+                    mediaContainer.innerHTML = `
+                        <div class="flex flex-col gap-4">
+                            <div class="w-full h-[60vh] bg-white/5 rounded-xl overflow-hidden relative border border-white/10">
+                                <object data="${displayUrl}" type="application/pdf" width="100%" height="100%">
+                                    <div class="absolute inset-0 flex flex-col items-center justify-center p-6 text-center">
+                                        <span class="text-4xl mb-2">📄</span>
+                                        <p class="text-sm text-gray-300 mb-4 font-bold">Vista previa no disponible</p>
+                                        <a href="${displayUrl}" target="_blank" class="bg-neon-teal text-black px-6 py-3 rounded-xl font-bold uppercase text-xs hover:scale-105 transition shadow-lg">
+                                            Abrir PDF en Pantalla Completa
+                                        </a>
+                                    </div>
+                                </object>
+                            </div>
+                            <a href="${displayUrl}" download="Ficha_${item.concept.replace(/\s/g,'_')}.pdf" class="w-full bg-white/10 hover:bg-white/20 text-white font-bold py-3 rounded-xl text-center uppercase text-xs transition border border-white/10 flex items-center justify-center gap-2">
+                                <span>📥</span> Guardar PDF en Dispositivo
+                            </a>
+                        </div>`;
+                        
+                } 
+                // YOUTUBE
+                else if (item.url.includes('youtube') || item.url.includes('youtu.be')) { 
+                    let videoId = item.url.split('v=')[1]; 
+                    const ampersandPosition = videoId ? videoId.indexOf('&') : -1; 
+                    if(ampersandPosition != -1) { videoId = videoId.substring(0, ampersandPosition); } 
+                    if (item.url.includes('youtu.be/')) { videoId = item.url.split('youtu.be/')[1].split('?')[0]; } 
+                    mediaContainer.innerHTML = `<iframe class="w-full aspect-video" src="https://www.youtube.com/embed/${videoId}" frameborder="0" allowfullscreen></iframe>`; 
+                } 
+                // IMAGE
+                else { 
+                    mediaContainer.innerHTML = `<img src="${item.url}" class="w-full object-contain max-h-[400px]" onerror="this.style.display='none'">`; 
+                } 
+            } 
+            
+            document.getElementById('btn-delete-tact').onclick = () => { 
+                window.showConfirm("Eliminar Ficha", "¿Borrar esta ficha táctica permanentemente?", () => { 
+                    window.saveData('tact_data', State.tact_data.filter(x => String(x.id) !== String(id))); 
+                    document.getElementById('tact-detail-modal').classList.add('hidden'); 
+                    window.renderTacticalLog(); 
+                }); 
+            }; 
+            document.getElementById('tact-detail-modal').classList.remove('hidden'); 
+        };
+
+        window.loadEvolutionChart = function(id) { const p = State.perf_data[id]; if(!p || !p.history) return; const ctx = document.getElementById('evolutionChart').getContext('2d'); if(window.evolutionChartInstance) window.evolutionChartInstance.destroy(); let d = [...p.history].sort((a,b)=>new Date(a.date)-new Date(b.date)); window.evolutionChartInstance = new Chart(ctx, { type:'line', data: { labels:d.map(x=>x.date), datasets:[ {label:'Fuerza', data:d.map(x=>x.attributes?.['Fuerza Base']||0), borderColor:'#3b82f6'}, {label:'Resistencia', data:d.map(x=>x.attributes?.['Resistencia']||0), borderColor:'#1de9b6'} ] }, options:{responsive:true, maintainAspectRatio:false, scales:{x:{display:false}}} }); };
+        window.toggleChartMode = function(m) { window.currentChartMode = m; document.getElementById('container-radar').classList.toggle('opacity-0', m!=='radar'); document.getElementById('container-line').classList.toggle('opacity-0', m!=='line'); if(m==='line') window.loadEvolutionChart(document.getElementById('player-select-individual').value); };
+        window.loadH2H = function() { const id1 = document.getElementById('select-p1').value; const id2 = document.getElementById('select-p2').value; if(!id1 || !id2) return; const p1 = State.perf_data[id1]; const p2 = State.perf_data[id2]; const ctx = document.getElementById('radarH2H').getContext('2d'); if(window.radarChartH2H) window.radarChartH2H.destroy(); window.radarChartH2H = new Chart(ctx, { type:'radar', data: { labels:Object.keys(p1.attributes||{}), datasets:[ {label:p1.name, data:Object.values(p1.attributes||{}), borderColor:'#3b82f6', backgroundColor:'rgba(59,130,246,0.2)'}, {label:p2.name, data:Object.values(p2.attributes||{}), borderColor:'#f97316', backgroundColor:'rgba(249,115,22,0.2)'} ] }, options:{scales:{r:{min:0, max:150, ticks:{display:false}, grid:{color:'rgba(255,255,255,0.1)'}}}} }); };
+        
+        // FIXED: Decoupled update logic for robust selector population
+        window.updateSel = function() { 
+            const populate = (id) => {
+                const el = document.getElementById(id);
+                if(!el) return;
+                
+                const currentVal = el.value; 
+                el.innerHTML = '';
+                
+                Object.keys(State.perf_data).forEach(k => {
+                    if (State.perf_data[k] && State.perf_data[k].name) {
+                         el.add(new Option(State.perf_data[k].name, k));
+                    }
+                });
+                
+                // Restore selection if valid, otherwise select first if available
+                if(currentVal && State.perf_data[currentVal]) {
+                    el.value = currentVal;
+                } else if (el.options.length > 0) {
+                    el.selectedIndex = 0;
+                }
+            };
+
+            populate('player-select-individual');
+            
+            // Auto-load individual view if not already loaded or empty
+            const s = document.getElementById('player-select-individual');
+            if(s && s.value) {
+                // Check if we need to refresh the view (e.g. initial load)
+                const nameDisplay = document.getElementById('ind-name');
+                if (nameDisplay && (nameDisplay.innerText === 'Seleccione Atleta' || nameDisplay.innerText === '')) {
+                     window.loadIndividual(s.value);
+                }
+            }
+
+            populate('select-p1');
+            populate('select-p2');
+        };
+
+        window.updateHistorySelector = function(id) { 
+            const s = document.getElementById('history-select'); 
+            if(s && State.perf_data[id]) { 
+                s.innerHTML='<option value="current">Actual (Último)</option>'; 
+                if(State.perf_data[id].history) {
+                    State.perf_data[id].history.forEach((h,i)=>s.add(new Option(h.date, i))); 
+                }
+                window.loadIndividual(id, 'current'); 
+            } 
+        };
+        
+        window.loadIndividual = function(id, idx) { 
+            const p = State.perf_data[id]; 
+            if(p) { 
+                let d = (idx!=='current' && p.history && p.history[idx]) ? p.history[idx] : p; 
+                if (!d.metrics && p.history && p.history.length > 0) {
+                     const sortedHistory = [...p.history].sort((a,b) => new Date(b.date) - new Date(a.date));
+                     d = sortedHistory[0];
+                }
+
+                const metrics = d.metrics || {}; 
+                const elName = document.getElementById('ind-name'); 
+                if(elName) elName.innerText = p.name || 'Sin Nombre'; 
+                const elLevel = document.getElementById('metric-level'); 
+                if(elLevel) elLevel.innerText = metrics.testLevel || '-'; 
+                const elVo2 = document.getElementById('metric-vo2'); 
+                if(elVo2) elVo2.innerText = metrics.VO2Max || '-'; 
+                const elPower = document.getElementById('metric-power'); 
+                if(elPower) elPower.innerText = metrics.potencyPeak || '-'; 
+                const elRm = document.getElementById('metric-rm'); 
+                if(elRm) elRm.innerText = metrics.rmValue || '-'; 
+                
+                let fms = ''; 
+                for(const [k,v] of Object.entries(d.fms||{})) { 
+                    let c = v=='3'?'text-green-400':(v=='1'?'text-red-400':'text-yellow-400'); 
+                    fms+=`<div class="flex justify-between text-xs border-b border-white/10 mb-1"><span>${k}</span><b class="${c}">${v}</b></div>`; 
+                } 
+                const elFms = document.getElementById('ind-fms'); 
+                if(elFms) elFms.innerHTML = fms; 
+                
+                const canvas = document.getElementById('radarInd'); 
+                if(canvas) { 
+                    const ctx = canvas.getContext('2d'); 
+                    if(window.radarChart) window.radarChart.destroy(); 
+                    window.radarChart = new Chart(ctx, { 
+                        type:'radar', 
+                        data: { 
+                            labels:Object.keys(d.attributes||{}), 
+                            datasets:[{
+                                label:'Perfil', 
+                                data:Object.values(d.attributes||{}), 
+                                borderColor:'#1de9b6', 
+                                backgroundColor:'rgba(29,233,182,0.2)'
+                            }] 
+                        }, 
+                        options:{ 
+                            responsive: true, 
+                            maintainAspectRatio: false, 
+                            layout: { padding: 20 }, 
+                            scales:{
+                                r:{
+                                    min:0, max:150, 
+                                    ticks:{display:false}, 
+                                    grid:{color:'rgba(255,255,255,0.05)'}, 
+                                    pointLabels: { color: 'white', font: { size: 10 } } 
+                                }
+                            }, 
+                            plugins:{legend:{display:false}} 
+                        } 
+                    }); 
+                } 
+                if(window.currentChartMode==='line' && typeof window.loadEvolutionChart === 'function') {
+                    window.loadEvolutionChart(id);
+                } 
+            } 
+        };
+
+        window.uploadCSV = function(input) { 
+            if(!input.files.length) return; 
+            const r = new FileReader(); 
+            // FIXED: Ensure date is captured before processing
+            const dateInput = document.getElementById('import-date');
+            const date = (dateInput && dateInput.value) ? dateInput.value : new Date().toISOString().slice(0,10); 
+            
+            r.onload = (e) => { 
+                try {
+                    const lines = e.target.result.split('\n'); 
+                    let count = 0; 
+                    let pData = {...State.perf_data}; 
+                    let roster = [...State.roster]; 
+                    
+                    for(let i=1; i<lines.length; i++) { 
+                        const d = lines[i].trim().split(/[;,]/); 
+                        if(d.length > 5) { 
+                            const name = d[0].trim(); 
+                            if(!name) continue;
+                            
+                            const id = name.toLowerCase().replace(/[^a-z0-9]/g, '_') + '_' + Date.now().toString().slice(-4); 
+                            const m = { testLevel: parseFloat(d[1])||0, distance: parseFloat(d[2])||0, VO2Max: parseFloat(d[3])||0, potencyPeak: parseFloat(d[4])||0, rmValue: parseFloat(d[5])||0, Vmin: parseFloat(d[6])||0 }; 
+                            const f = { "Sentadilla": d[7]||"-", "Paso valla": d[8]||"-", "Estocada": d[9]||"-", "Movilidad hombros": d[10]||"-", "Elevacion pierna": d[11]||"-", "Estabilidad tronco": d[12]||"-", "Estabilidad rotatoria": d[13]||"-" }; 
+                            const attr = { "Fuerza Base": (m.rmValue || 0)*1.1, "Resistencia": (m.VO2Max || 0)*1.6, "Potencia": (m.potencyPeak || 0)/10, "Movilidad": 60, "Estabilidad": 60 }; 
+                            
+                            const entry = { date: date, metrics: m, fms: f, attributes: attr }; 
+                            
+                            if(!pData[id]) { 
+                                pData[id] = { name: name, initials: name.substring(0,2).toUpperCase(), history: [entry], metrics: m, attributes: attr, fms: f }; 
+                            } else { 
+                                if(!pData[id].history) pData[id].history=[]; 
+                                pData[id].history.push(entry); 
+                                pData[id].history.sort((a,b)=>new Date(b.date)-new Date(a.date)); 
+                                // Update latest if this date is newer
+                                if (new Date(date) >= new Date(pData[id].history[pData[id].history.length-1].date)) {
+                                    pData[id].metrics = m; 
+                                    pData[id].attributes = attr; 
+                                    pData[id].fms = f; 
+                                }
+                            } 
+                            
+                            if (!roster.some(r => r.name.toLowerCase() === name.toLowerCase())) { 
+                                roster.push({ id: id, name: name, group: "Importado CSV", days: ["Lunes", "Miércoles"], status: "Active" }); 
+                            } 
+                            count++; 
+                        } 
+                    } 
+                    
+                    // SAVE ATOMICALLY
+                    window.saveData('perf_data', pData); 
+                    window.saveData('roster', roster); 
+                    
+                    window.showAlert("Carga Completada", "✅ " + count + " perfiles procesados y GUARDADOS."); 
+                    window.updateSel(); 
+                    window.switchTab('ind'); 
+                    
+                } catch(err) {
+                    console.error("CSV Error", err);
+                    window.showAlert("Error CSV", "El formato del archivo no es correcto.");
+                }
+            }; 
+            r.readAsText(input.files[0]); 
+        };
+        
+        window.downloadCSVTemplate = function() { window.showAlert("Info", "Plantilla CSV:\nNombre;YoYo;Metros;VO2Max;Potencia;RM;Vmin;Sentadilla;Paso valla;Estocada;Hombros;Pierna;Tronco;Rotatoria"); };
+        window.loadDemoData = function() { const demo = { "demo": { name: "Demo Player", initials: "DP", metrics:{testLevel:18, VO2Max:55, rmValue:100, potencyPeak:800}, attributes:{"Fuerza Base":110, "Resistencia":90, "Potencia":80, "Movilidad":70, "Estabilidad":60}, fms:{"Sentadilla":3} } }; window.saveData('perf_data', demo); window.updateSel(); };
+        window.uploadBackupFile = function(input) { if(!input.files.length) return; const file = input.files[0]; const reader = new FileReader(); reader.onload = function(e) { try { const backupData = JSON.parse(e.target.result); let restoredCount = 0; ['roster','attendance','phys_planning','phys_injuries','tact_data','perf_data'].forEach(key => { if (backupData[key]) { let dataToRestore = backupData[key]; if (typeof dataToRestore === 'string') { try { dataToRestore = JSON.parse(dataToRestore); } catch(e) {} } window.saveData(key, dataToRestore); restoredCount++; } }); if (restoredCount > 0) { window.showAlert("Restauración Exitosa", "Datos cargados."); setTimeout(() => location.reload(), 1500); } else { window.showAlert("Error", "Archivo inválido."); } } catch(error) { window.showAlert("Error Crítico", "Archivo corrupto."); } }; reader.readAsText(file); };
+        
+        // --- GLOBAL SAVE/LOAD (DOWNLOAD) ---
+        window.downloadGlobalBackup = function() {
+            const backupData = {};
+            const suffix = '_' + currentTeamSlot;
+            
+            ['roster','attendance','phys_planning','phys_injuries','tact_data','perf_data'].forEach(key => {
+               // Prioritize in-memory state
+               backupData[key] = State[key];
+            });
+            
+            const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(backupData));
+            const downloadAnchorNode = document.createElement('a');
+            downloadAnchorNode.setAttribute("href", dataStr);
+            downloadAnchorNode.setAttribute("download", `shoelace_backup_${currentTeamSlot}_${new Date().toISOString().slice(0,10)}.json`);
+            document.body.appendChild(downloadAnchorNode); // required for firefox
+            downloadAnchorNode.click();
+            downloadAnchorNode.remove();
+            window.showToast("Copia descargada correctamente", "success");
+        };
+
+        window.updateSel();
+    </script>
+</body>
+</html>
